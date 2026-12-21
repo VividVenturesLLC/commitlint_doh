@@ -2,45 +2,43 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>
-      commitlint_d'oh! — Editor y Pre-linter de Commits Convencionales
-    </title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>commitlint_d'oh! — Editor y pre-linter de commits convencionales</title>
     <meta
       name="description"
-      content="Editor y pre-linter interactivo de mensajes de commit basados en la convención Conventional Commits. Con soporte offline, modo oscuro y listo para producción."
+      content="Editor y pre-linter interactivo de mensajes de commit basados en Conventional Commits. Funciona 100% en local, con modo claro y oscuro."
     />
-    <!-- Favicons matching brand title icon -->
+    <meta name="theme-color" content="#F4F5F2" />
+    <meta property="og:title" content="commitlint_d'oh! — Editor de commits convencionales" />
+    <meta
+      property="og:description"
+      content="Redacta y valida mensajes de commit contra la especificación Conventional Commits directamente en tu navegador."
+    />
+    <meta property="og:type" content="website" />
+
+    <!-- Favicons -->
     <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
-    <link
-      rel="alternate icon"
-      type="image/png"
-      href="assets/icons/favicon.png"
-    />
-    <link
-      rel="alternate icon"
-      type="image/x-icon"
-      href="assets/icons/favicon.ico"
-    />
+    <link rel="alternate icon" type="image/png" href="assets/icons/favicon.png" />
+    <link rel="alternate icon" type="image/x-icon" href="assets/icons/favicon.ico" />
     <link rel="apple-touch-icon" href="assets/icons/favicon.png" />
 
-    <!-- Prevent FOUC (Flash of Unstyled Content) by setting theme & language immediately, and clean hash from URL -->
+    <!-- Prevent FOUC: apply saved theme & language before paint -->
     <script>
       (function () {
         if (window.location.hash) {
-          history.replaceState(
-            null,
-            '',
-            window.location.pathname + window.location.search,
-          );
+          history.replaceState(null, '', window.location.pathname + window.location.search);
         }
 
         const savedTheme = localStorage.getItem('commitlint_theme');
         const prefersDark =
-          window.matchMedia &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches;
+          window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         const theme = savedTheme ? savedTheme : prefersDark ? 'dark' : 'light';
         document.documentElement.setAttribute('data-bs-theme', theme);
+
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          themeMeta.setAttribute('content', theme === 'dark' ? '#121715' : '#F4F5F2');
+        }
 
         const savedLang = localStorage.getItem('commitlint_lang');
         if (savedLang === 'en' || savedLang === 'es') {
@@ -49,1260 +47,844 @@
       })();
     </script>
 
-    <!-- Vite Application Entry (Bundles fonts, icons, bootstrap & styles locally) -->
+    <!-- Inline critical loader styles so frame 0 renders immediately with zero FOUC -->
+    <style>
+      .page-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        background-color: #f4f5f2;
+        color: #161c1a;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
+      }
+      [data-bs-theme="dark"] .page-loader {
+        background-color: #121715;
+        color: #e6e5de;
+      }
+      .page-loader.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .page-loader .loader-mark { color: #9fc7b8; }
+      .page-loader .brand-mark-bg { fill: #161c1a; }
+      [data-bs-theme="dark"] .page-loader .brand-mark-bg { fill: #202925; }
+      .page-loader .brand-mark-dot { fill: #e6e5de; }
+    </style>
+
+    <!-- Vite Application Entry (Zero external network requests) -->
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
-    <!-- Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom sticky-top">
-      <div class="container-xl">
-        <a class="navbar-brand brand-title" href="./">
-          <span class="brand-icon"><i class="bi bi-git"></i></span>
-          <span>COMMITLINT_D'oh!</span>
-        </a>
-
-        <span
-          class="badge bg-secondary bg-opacity-75 ms-2 d-none d-sm-inline"
-          data-i18n="nav_lint_badge"
-        >
-          lint commit messages
-        </span>
-
-        <button
-          class="navbar-toggler border-0"
-          type="button"
-          data-bs-toggle="collapse"
-          data-bs-target="#navbarMain"
-          aria-controls="navbarMain"
-          aria-expanded="false"
-          aria-label="Toggle navigation"
-        >
-          <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div class="collapse navbar-collapse" id="navbarMain">
-          <ul
-            class="navbar-nav ms-auto align-items-lg-center gap-2 mt-2 mt-lg-0"
-          >
-            <li class="nav-item">
-              <span class="d-flex align-items-center gap-1">
-                <span class="text-secondary small me-1" data-i18n="nav_engine"
-                  >Engine:</span
-                >
-                <span id="js_version" class="badge bg-danger">HALTED</span>
-              </span>
-            </li>
-
-            <li class="nav-item dropdown">
-              <button
-                class="nav-link dropdown-toggle text-light"
-                type="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-              >
-                <i class="bi bi-book me-1"></i>
-                <span data-i18n="nav_conventional">Conventional Commits</span>
-              </button>
-              <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://www.conventionalcommits.org"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-box-arrow-up-right me-2 text-muted"></i
-                    >conventionalcommits.org</a
-                  >
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-box-arrow-up-right me-2 text-muted"></i>A
-                    note about commit messages</a
-                  >
-                </li>
-                <li><hr class="dropdown-divider" /></li>
-                <li>
-                  <h6 class="dropdown-header" data-i18n="nav_ecosystem">
-                    CLI & Ecosistema
-                  </h6>
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://commitlint.js.org/"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-filetype-js me-2 text-warning"></i
-                    >commitlint.js (JS/TS)</a
-                  >
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://github.com/commitizen/cz-cli"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-terminal me-2 text-primary"></i>commitizen
-                    (CLI)</a
-                  >
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://github.com/opensource-nepal/commitlint"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-filetype-py me-2 text-info"></i>commitlint
-                    (Python)</a
-                  >
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://docs.rs/git-conventional/latest/git_conventional/"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-gear me-2 text-danger"></i>git-conventional
-                    (Rust)</a
-                  >
-                </li>
-                <li>
-                  <a
-                    class="dropdown-item"
-                    href="https://pkg.go.dev/github.com/conventionalcommit/commitlint"
-                    target="_blank"
-                    rel="noopener"
-                    ><i class="bi bi-box me-2 text-primary"></i>commitlint
-                    (Go)</a
-                  >
-                </li>
-              </ul>
-            </li>
-
-            <!-- Language Toggle Button -->
-            <li class="nav-item">
-              <button
-                id="lang_toggle_btn"
-                type="button"
-                class="btn btn-outline-light btn-sm d-flex align-items-center gap-1.5"
-                title="Switch to English"
-                aria-label="Cambiar idioma"
-              >
-                <i class="bi bi-translate"></i>
-                &nbsp;&nbsp;<span id="lang_toggle_code" class="fw-bold"
-                  >EN</span
-                >
-              </button>
-            </li>
-
-            <!-- Dark Mode Toggle Button -->
-            <li class="nav-item">
-              <button
-                id="theme_toggle_btn"
-                type="button"
-                class="btn btn-outline-light btn-sm d-flex align-items-center gap-1"
-                title="Cambiar tema (claro / oscuro)"
-                aria-label="Cambiar tema"
-              >
-                <i id="theme_toggle_icon" class="bi bi-moon-stars-fill"></i>
-                <span
-                  id="theme_toggle_text"
-                  class="d-lg-none ms-1"
-                  data-i18n="theme_dark"
-                  >Modo Oscuro</span
-                >
-              </button>
-            </li>
-
-            <li class="nav-item">
-              <a
-                class="btn btn-outline-light btn-sm d-flex align-items-center gap-1"
-                href="https://github.com/emamut/commitlint_doh"
-                target="_blank"
-                rel="noopener"
-              >
-                <i class="bi bi-github"></i>
-                <span>GitHub</span>
-              </a>
-            </li>
-          </ul>
-        </div>
+    <!-- Page Loader (adapted from 21st.dev elements-/loader-terminal-decode) -->
+    <div id="page_loader" class="page-loader" role="status" aria-live="polite" aria-label="Cargando commitlint_d'oh!">
+      <svg class="loader-mark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" class="brand-mark-bg" />
+        <path d="M10 8v16M10 18c0-4 6-4 12-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="10" cy="9" r="3" fill="currentColor" />
+        <circle cx="10" cy="23" r="3" class="brand-mark-dot" />
+        <circle cx="22" cy="14" r="3" fill="currentColor" />
+      </svg>
+      <output id="terminal_decode_loader" class="terminal-decode-loader" data-text="commitlint_d'oh!">
+        <span class="visually-hidden">Cargando commitlint_d'oh!</span>
+        <span class="decode-chars" aria-hidden="true">commitlint_d'oh!</span>
+      </output>
+      <div class="loader-bar" aria-hidden="true">
+        <div id="loader_bar_fill" class="loader-bar-fill"></div>
       </div>
-    </nav>
+    </div>
 
-    <!-- Main Container -->
-    <main class="container-xl my-3 my-lg-4 flex-grow-1">
-      <!-- Hero / Intro -->
-      <div class="row mb-3">
-        <div class="col-12 text-center text-md-start">
-          <h1 class="h4 fw-bold text-body mb-1" data-i18n="hero_title">
-            Editor & Validador de Commits Convencionales
+    <a class="skip-link" href="#main-content">Saltar al contenido</a>
+
+    <!-- Navigation Bar -->
+    <header class="site-header sticky-top">
+      <nav class="navbar navbar-expand-lg site-nav" aria-label="Principal">
+        <div class="container-xl page-wrap">
+          <a class="navbar-brand brand-link" href="./">
+            <svg class="brand-mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="6" class="brand-mark-bg" />
+              <path d="M10 8v16M10 18c0-4 6-4 12-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+              <circle cx="10" cy="9" r="3" fill="currentColor" />
+              <circle cx="10" cy="23" r="3" class="brand-mark-dot" />
+              <circle cx="22" cy="14" r="3" fill="currentColor" />
+            </svg>
+            <span class="brand-wordmark">commitlint_d'oh!</span>
+          </a>
+
+          <span id="js_version" class="version-pill is-halted" title="Estado del motor de validación">HALTED</span>
+
+          <button
+            class="navbar-toggler nav-toggle-btn"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#navbarMain"
+            aria-controls="navbarMain"
+            aria-expanded="false"
+            aria-label="Abrir menú"
+          >
+            <i class="bi bi-list"></i>
+          </button>
+
+          <div class="collapse navbar-collapse" id="navbarMain">
+            <ul class="navbar-nav ms-auto align-items-lg-center nav-actions">
+              <li class="nav-item dropdown">
+                <button
+                  class="nav-link dropdown-toggle nav-text-link"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  <span data-i18n="nav_conventional">Especificación</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end nav-dropdown">
+                  <li>
+                    <a
+                      class="dropdown-item"
+                      href="https://www.conventionalcommits.org"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      conventionalcommits.org
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      class="dropdown-item"
+                      href="https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      A note about commit messages
+                    </a>
+                  </li>
+                  <li><hr class="dropdown-divider" /></li>
+                  <li>
+                    <span class="dropdown-header nav-dropdown-head" data-i18n="nav_ecosystem">
+                      CLI y ecosistema
+                    </span>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="https://commitlint.js.org/" target="_blank" rel="noopener">
+                      commitlint.js (JS/TS)
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="https://github.com/commitizen/cz-cli" target="_blank" rel="noopener">
+                      commitizen (CLI)
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="https://github.com/opensource-nepal/commitlint" target="_blank" rel="noopener">
+                      commitlint (Python)
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="https://docs.rs/git-conventional/latest/git_conventional/" target="_blank" rel="noopener">
+                      git-conventional (Rust)
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="https://pkg.go.dev/github.com/conventionalcommit/commitlint" target="_blank" rel="noopener">
+                      commitlint (Go)
+                    </a>
+                  </li>
+                </ul>
+              </li>
+
+              <li class="nav-item">
+                <a
+                  class="nav-link nav-text-link"
+                  href="https://github.com/emamut/commitlint_doh"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <i class="bi bi-github me-1" aria-hidden="true"></i>
+                  <span>GitHub</span>
+                </a>
+              </li>
+
+              <li class="nav-item nav-control-pair">
+                <button
+                  id="lang_toggle_btn"
+                  type="button"
+                  class="ctrl-btn"
+                  title="Switch to English"
+                  aria-label="Cambiar idioma"
+                >
+                  <i class="bi bi-translate" aria-hidden="true"></i>
+                  <span id="lang_toggle_code">EN</span>
+                </button>
+
+                <button
+                  id="theme_toggle_btn"
+                  type="button"
+                  class="ctrl-btn"
+                  title="Cambiar a modo oscuro"
+                  aria-label="Cambiar tema"
+                >
+                  <i id="theme_toggle_icon" class="bi bi-moon-stars" aria-hidden="true"></i>
+                  <span id="theme_toggle_text" class="d-lg-none" data-i18n="theme_dark">Oscuro</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main id="main-content" class="container-xl page-wrap flex-grow-1 app-main">
+      <!-- Intro Row -->
+      <section class="intro-row" aria-labelledby="page-title">
+        <div>
+          <h1 id="page-title" class="intro-title" data-i18n="hero_title">
+            Editor de commits convencionales
           </h1>
-          <p class="text-muted small mb-0" data-i18n="hero_subtitle">
-            Escribe commits claros, estandarizados y sin esfuerzo con validación
-            sintáctica en tiempo real.
+          <p class="intro-lead mb-0" data-i18n="hero_subtitle">
+            Redacta y valida mensajes de commit con la especificación Conventional Commits.
           </p>
         </div>
-      </div>
+        <p class="intro-fact mb-0">
+          <span class="intro-fact-dot" aria-hidden="true"></span>
+          <span data-i18n="hero_meta">100% local, sin conexión externa</span>
+        </p>
+      </section>
 
-      <div class="row g-3">
-        <!-- LEFT COLUMN: Form Builder -->
-        <div class="col-12 col-lg-7">
-          <div class="main-card p-3 p-md-4">
-            <div
-              class="d-flex align-items-center justify-content-between mb-2 pb-2 border-bottom"
-            >
-              <h2 class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
-                <i class="bi bi-sliders2 text-primary"></i>
-                <span data-i18n="card_builder_title">Construir Mensaje</span>
-              </h2>
-              <button
-                id="btn_clear_form"
-                type="button"
-                class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1 py-1 px-2"
-              >
-                <i class="bi bi-arrow-counterclockwise"></i>
-                <span data-i18n="btn_clear">Limpiar</span>
-              </button>
-            </div>
+      <!-- Workbench: Composer + Live Buffer -->
+      <section class="workbench" aria-label="Editor de mensajes de commit">
+        <div class="row g-4 align-items-start">
+          <!-- LEFT COLUMN: Message Composer -->
+          <div class="col-12 col-lg-7">
+            <div class="composer-sheet">
+              <div class="composer-head">
+                <h2 class="section-heading mb-0" data-i18n="card_builder_title">Mensaje</h2>
+                <button id="btn_clear_form" type="button" class="btn-ghost-action">
+                  <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                  <span data-i18n="btn_clear">Limpiar</span>
+                </button>
+              </div>
 
-            <div class="linterContainer d-flex flex-column gap-2">
-              <!-- Row 1: Type, Scope & Breaking Exclamation -->
-              <div class="row g-2">
-                <!-- Commit Type -->
-                <div class="col-12 col-md-5">
-                  <label for="commit_type" class="form-label-custom">
-                    <span
-                      ><span data-i18n="label_type">Tipo</span>
-                      <span class="text-danger">*</span></span
-                    >
-                    <span
-                      class="badge bg-body-secondary text-body-secondary border"
-                      data-i18n="badge_required"
-                      >Obligatorio</span
-                    >
-                  </label>
+              <div class="composer-body">
+                <!-- Row 1: Type Chip Selector (synced with #commit_type) -->
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="commit_type" class="field-label">
+                      <span data-i18n="label_type">Tipo</span>
+                      <span class="req-mark" aria-hidden="true">*</span>
+                    </label>
+                    <span id="type_hint" class="field-hint" data-i18n="type_hint_default">
+                      Elige el tipo de cambio
+                    </span>
+                  </div>
+
+                  <div class="type-chip-grid" role="group" aria-label="Tipo de commit">
+                    <button type="button" class="type-chip" data-type="feat" aria-pressed="false">feat</button>
+                    <button type="button" class="type-chip" data-type="fix" aria-pressed="false">fix</button>
+                    <button type="button" class="type-chip" data-type="docs" aria-pressed="false">docs</button>
+                    <button type="button" class="type-chip" data-type="style" aria-pressed="false">style</button>
+                    <button type="button" class="type-chip" data-type="refactor" aria-pressed="false">refactor</button>
+                    <button type="button" class="type-chip" data-type="perf" aria-pressed="false">perf</button>
+                    <button type="button" class="type-chip" data-type="test" aria-pressed="false">test</button>
+                    <button type="button" class="type-chip" data-type="build" aria-pressed="false">build</button>
+                    <button type="button" class="type-chip" data-type="ci" aria-pressed="false">ci</button>
+                    <button type="button" class="type-chip" data-type="chore" aria-pressed="false">chore</button>
+                    <button type="button" class="type-chip" data-type="revert" aria-pressed="false">revert</button>
+                  </div>
+
+                  <!-- Native select kept synced for storage, form semantics & tooling -->
                   <select
                     id="commit_type"
-                    class="form-select form-select-custom"
-                    title="El tipo de cambio realizado"
-                    data-i18n-title="tooltip_type"
-                    data-bs-toggle="tooltip"
+                    class="visually-hidden"
+                    tabindex="-1"
+                    aria-hidden="true"
                   >
-                    <option value="" selected data-i18n="type_opt_placeholder">
-                      &lt;tipo&gt; Seleccionar tipo...
-                    </option>
-                    <option value="feat" data-i18n="type_opt_feat">
-                      feat (nueva característica)
-                    </option>
-                    <option value="fix" data-i18n="type_opt_fix">
-                      fix (corrección de error)
-                    </option>
-                    <option value="docs" data-i18n="type_opt_docs">
-                      docs (documentación)
-                    </option>
-                    <option value="style" data-i18n="type_opt_style">
-                      style (formato, espacios, comas)
-                    </option>
-                    <option value="refactor" data-i18n="type_opt_refactor">
-                      refactor (ni corrige bug ni añade feature)
-                    </option>
-                    <option value="perf" data-i18n="type_opt_perf">
-                      perf (mejora de rendimiento)
-                    </option>
-                    <option value="test" data-i18n="type_opt_test">
-                      test (añadir o corregir pruebas)
-                    </option>
-                    <option value="build" data-i18n="type_opt_build">
-                      build (sistema de build o dependencias)
-                    </option>
-                    <option value="ci" data-i18n="type_opt_ci">
-                      ci (configuración de CI y scripts)
-                    </option>
-                    <option value="chore" data-i18n="type_opt_chore">
-                      chore (mantenimiento y tareas rutinarias)
-                    </option>
-                    <option value="revert" data-i18n="type_opt_revert">
-                      revert (revertir un commit previo)
-                    </option>
+                    <option value="" selected data-i18n="type_opt_placeholder">Seleccionar tipo</option>
+                    <option value="feat" data-i18n="type_opt_feat">feat (nueva funcionalidad)</option>
+                    <option value="fix" data-i18n="type_opt_fix">fix (corrección de error)</option>
+                    <option value="docs" data-i18n="type_opt_docs">docs (documentación)</option>
+                    <option value="style" data-i18n="type_opt_style">style (formato, espacios, comas)</option>
+                    <option value="refactor" data-i18n="type_opt_refactor">refactor (reestructuración sin cambiar comportamiento)</option>
+                    <option value="perf" data-i18n="type_opt_perf">perf (mejora de rendimiento)</option>
+                    <option value="test" data-i18n="type_opt_test">test (pruebas)</option>
+                    <option value="build" data-i18n="type_opt_build">build (sistema de compilación o dependencias)</option>
+                    <option value="ci" data-i18n="type_opt_ci">ci (integración continua)</option>
+                    <option value="chore" data-i18n="type_opt_chore">chore (mantenimiento)</option>
+                    <option value="revert" data-i18n="type_opt_revert">revert (revertir un commit previo)</option>
                   </select>
                 </div>
 
-                <!-- Scope -->
-                <div class="col-8 col-md-4">
-                  <label for="commit_scope" class="form-label-custom">
-                    <span data-i18n="label_scope">Ámbito / Scope</span>
-                    <span
-                      class="badge bg-body-secondary text-body-secondary border"
-                      data-i18n="badge_optional"
-                      >Opcional</span
+                <!-- Row 2: Scope & Breaking Change -->
+                <div class="row g-3">
+                  <div class="col-12 col-sm-8">
+                    <div class="field-label-row">
+                      <label for="commit_scope" class="field-label" data-i18n="label_scope">Ámbito</label>
+                      <span class="field-opt" data-i18n="badge_optional">opcional</span>
+                    </div>
+                    <input
+                      id="commit_scope"
+                      type="text"
+                      class="form-control field-input mono-input"
+                      placeholder="auth, api, ui"
+                      data-i18n-placeholder="placeholder_scope"
+                      title="Módulo o sección afectada, sin espacios"
+                      data-i18n-title="tooltip_scope"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </div>
+
+                  <div class="col-12 col-sm-4">
+                    <div class="field-label-row">
+                      <label for="commit_exclamation" class="field-label" data-i18n="label_breaking">Breaking</label>
+                      <span class="field-opt mono-inline">!</span>
+                    </div>
+                    <select
+                      id="commit_exclamation"
+                      class="form-select field-input"
+                      title="Marca un cambio que rompe compatibilidad (!)"
+                      data-i18n-title="tooltip_breaking"
                     >
-                  </label>
+                      <option value="" selected data-i18n="breaking_opt_no">No</option>
+                      <option value="!" data-i18n="breaking_opt_yes">Sí (!)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Row 3: Subject + Live 50/72-char Ruler Gauge -->
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="commit_subject" class="field-label">
+                      <span data-i18n="label_subject">Descripción corta</span>
+                      <span class="req-mark" aria-hidden="true">*</span>
+                    </label>
+                    <span id="first_line_counter" class="counter-readout is-idle">0 / 50</span>
+                  </div>
                   <input
-                    id="commit_scope"
+                    id="commit_subject"
                     type="text"
-                    class="form-control form-control-custom mono-input"
-                    placeholder="ej: auth, api, ui"
-                    data-i18n-placeholder="placeholder_scope"
-                    title="Indica la sección o módulo del cambio (sin espacios)"
-                    data-i18n-title="tooltip_scope"
-                    data-bs-toggle="tooltip"
+                    class="form-control field-input mono-input"
+                    placeholder="add authentication middleware for api routes"
+                    data-i18n-placeholder="placeholder_subject"
+                    title="Usa modo imperativo presente, minúsculas y sin punto final"
+                    data-i18n-title="tooltip_subject"
+                    autocomplete="off"
                   />
+                  <div class="ruler-track" aria-hidden="true">
+                    <div id="subject_ruler_fill" class="ruler-fill"></div>
+                    <span class="ruler-tick" style="left: 69.44%"></span>
+                  </div>
+                  <p class="field-note mb-0" data-i18n="help_subject">
+                    Modo imperativo ("add", no "added"), minúsculas y sin punto final.
+                  </p>
                 </div>
 
-                <!-- Exclamation / Breaking Change -->
-                <div class="col-4 col-md-3">
-                  <label for="commit_exclamation" class="form-label-custom">
-                    <span data-i18n="label_breaking">Breaking?</span>
-                    <span
-                      class="badge bg-body-secondary text-body-secondary border"
-                      >!</span
+                <!-- Row 4: Body -->
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="commit_body" class="field-label" data-i18n="label_body">Cuerpo</label>
+                    <span class="field-opt" data-i18n="badge_optional">opcional</span>
+                  </div>
+                  <textarea
+                    id="commit_body"
+                    class="form-control field-input mono-input"
+                    rows="3"
+                    placeholder="Explica por qué haces el cambio y qué cambia respecto a antes..."
+                    data-i18n-placeholder="placeholder_body"
+                    title="Se ajusta automáticamente a 70 caracteres con soporte para viñetas"
+                    data-i18n-title="tooltip_body"
+                  ></textarea>
+                </div>
+
+                <!-- Row 5: Footer + Quick Tags -->
+                <div class="field-block">
+                  <div class="field-label-row">
+                    <label for="commit_footer" class="field-label" data-i18n="label_footer">Footer</label>
+                    <button
+                      class="btn-tag-toggle collapsed"
+                      type="button"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#collapseOne"
+                      aria-expanded="false"
+                      aria-controls="collapseOne"
                     >
-                  </label>
-                  <select
-                    id="commit_exclamation"
-                    class="form-select form-select-custom"
-                    title="Indica cambio que rompe compatibilidad hacia atrás"
-                    data-i18n-title="tooltip_breaking"
-                    data-bs-toggle="tooltip"
-                  >
-                    <option value="" selected data-i18n="breaking_opt_no">
-                      No
-                    </option>
-                    <option value="!" data-i18n="breaking_opt_yes">
-                      ! (Sí)
-                    </option>
-                  </select>
-                </div>
-              </div>
+                      <i class="bi bi-plus-lg toggle-plus" aria-hidden="true"></i>
+                      <span data-i18n="accordion_footer_title">Etiquetas rápidas de footer</span>
+                    </button>
+                  </div>
 
-              <!-- Row 2: Subject Description -->
-              <div>
-                <div
-                  class="d-flex align-items-center justify-content-between mb-1"
-                >
-                  <label for="commit_subject" class="form-label-custom mb-0">
-                    <span
-                      ><span data-i18n="label_subject"
-                        >Descripción Corta (Subject)</span
-                      >
-                      <span class="text-danger">*</span></span
-                    >
-                  </label>
-                  <span
-                    id="first_line_counter"
-                    class="badge bg-secondary py-1 px-2"
-                    >0 / 50</span
-                  >
-                </div>
-                <input
-                  id="commit_subject"
-                  type="text"
-                  class="form-control form-control-custom mono-input"
-                  placeholder="ej: add authentication middleware for api routes"
-                  data-i18n-placeholder="placeholder_subject"
-                  title="Usa modo imperativo presente: 'add' no 'added'. En minúsculas y sin punto al final."
-                  data-i18n-title="tooltip_subject"
-                  data-bs-toggle="tooltip"
-                />
-                <div
-                  class="form-text text-muted mt-1"
-                  style="font-size: 0.76rem"
-                >
-                  <i class="bi bi-info-circle me-1"></i>
-                  <span data-i18n="help_subject"
-                    >Modo imperativo ("add" en vez de "added"), sin mayúscula
-                    inicial y sin punto final.</span
-                  >
-                </div>
-              </div>
-
-              <!-- Row 3: Body -->
-              <div>
-                <label for="commit_body" class="form-label-custom">
-                  <span data-i18n="label_body">Cuerpo del Mensaje (Body)</span>
-                  <span
-                    class="badge bg-body-secondary text-body-secondary border"
-                    data-i18n="badge_optional"
-                    >Opcional</span
-                  >
-                </label>
-                <textarea
-                  id="commit_body"
-                  class="form-control form-control-custom mono-input"
-                  rows="3"
-                  placeholder="Describe la motivación del cambio y el contraste con el comportamiento anterior..."
-                  data-i18n-placeholder="placeholder_body"
-                  title="Líneas envueltas automáticamente a 72 caracteres con soporte de viñetas"
-                  data-i18n-title="tooltip_body"
-                  data-bs-toggle="tooltip"
-                ></textarea>
-              </div>
-
-              <!-- Row 4: Footers Section -->
-              <div>
-                <div
-                  class="accordion accordion-custom mb-2"
-                  id="accordionFooter"
-                >
-                  <div class="accordion-item">
-                    <h3 class="accordion-header" id="headingFooter">
-                      <button
-                        class="accordion-button collapsed"
-                        type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#collapseOne"
-                        aria-expanded="false"
-                        aria-controls="collapseOne"
-                      >
-                        <i class="bi bi-check2-square me-2 text-primary"></i>
-                        <span data-i18n="accordion_footer_title"
-                          >Etiquetas Rápidas de Footer (Issues & Breaking
-                          Changes)</span
-                        >
-                      </button>
-                    </h3>
-                    <div
-                      id="collapseOne"
-                      class="accordion-collapse collapse"
-                      aria-labelledby="headingFooter"
-                      data-bs-parent="#accordionFooter"
-                    >
-                      <div class="accordion-body bg-body-tertiary p-2">
-                        <div class="row g-2">
-                          <div class="col-sm-6">
-                            <div class="form-check footer-check-item">
-                              <input
-                                class="form-check-input"
-                                type="checkbox"
-                                value=""
-                                id="footer_breaking_changes"
-                              />
-                              <label
-                                class="form-check-label small"
-                                for="footer_breaking_changes"
-                                data-prefix="BREAKING CHANGE:"
-                                ><span class="fw-semibold"
-                                  >BREAKING CHANGE:</span
-                                >
-                                <span
-                                  class="text-muted"
-                                  style="font-size: 0.75rem"
-                                  data-i18n="footer_breaking_help"
-                                  >Ruptura de compatibilidad</span
-                                ></label
-                              >
-                            </div>
-                          </div>
-                          <div class="col-sm-6">
-                            <div class="form-check footer-check-item">
-                              <input
-                                class="form-check-input"
-                                type="checkbox"
-                                value=""
-                                id="footer_fixes"
-                              />
-                              <label
-                                class="form-check-label small"
-                                for="footer_fixes"
-                                data-prefix="Fixes: #"
-                                ><span class="fw-semibold">Fixes: #</span>
-                                <span
-                                  class="text-muted"
-                                  style="font-size: 0.75rem"
-                                  data-i18n="footer_fixes_help"
-                                  >Referencia a issue</span
-                                ></label
-                              >
-                            </div>
-                          </div>
-                          <div class="col-sm-6">
-                            <div class="form-check footer-check-item">
-                              <input
-                                class="form-check-input"
-                                type="checkbox"
-                                value=""
-                                id="footer_closes"
-                              />
-                              <label
-                                class="form-check-label small"
-                                for="footer_closes"
-                                data-prefix="Closes: #"
-                                ><span class="fw-semibold">Closes: #</span>
-                                <span
-                                  class="text-muted"
-                                  style="font-size: 0.75rem"
-                                  data-i18n="footer_closes_help"
-                                  >Cierra issue</span
-                                ></label
-                              >
-                            </div>
-                          </div>
-                          <div class="col-sm-6">
-                            <div class="form-check footer-check-item">
-                              <input
-                                class="form-check-input"
-                                type="checkbox"
-                                value=""
-                                id="footer_deprecated"
-                              />
-                              <label
-                                class="form-check-label small"
-                                for="footer_deprecated"
-                                data-prefix="Deprecated:"
-                                ><span class="fw-semibold">Deprecated:</span>
-                                <span
-                                  class="text-muted"
-                                  style="font-size: 0.75rem"
-                                  data-i18n="footer_deprecated_help"
-                                  >Obsoleto</span
-                                ></label
-                              >
-                            </div>
-                          </div>
-                          <div class="col-sm-6">
-                            <div class="form-check footer-check-item">
-                              <input
-                                class="form-check-input"
-                                type="checkbox"
-                                value=""
-                                id="footer_reviewed"
-                              />
-                              <label
-                                class="form-check-label small"
-                                for="footer_reviewed"
-                                data-prefix="Reviewed-by:"
-                                ><span class="fw-semibold">Reviewed-by:</span>
-                                <span
-                                  class="text-muted"
-                                  style="font-size: 0.75rem"
-                                  data-i18n="footer_reviewed_help"
-                                  >Aprobador</span
-                                ></label
-                              >
-                            </div>
-                          </div>
-                        </div>
+                  <div id="accordionFooter">
+                    <div id="collapseOne" class="collapse">
+                      <div class="footer-tags-tray">
+                        <label class="tag-check" for="footer_breaking_changes" data-prefix="BREAKING CHANGE:">
+                          <input class="form-check-input" type="checkbox" value="" id="footer_breaking_changes" />
+                          <span class="tag-check-code">BREAKING CHANGE:</span>
+                          <span class="tag-check-desc" data-i18n="footer_breaking_help">Ruptura de compatibilidad</span>
+                        </label>
+                        <label class="tag-check" for="footer_fixes" data-prefix="Fixes: #">
+                          <input class="form-check-input" type="checkbox" value="" id="footer_fixes" />
+                          <span class="tag-check-code">Fixes: #</span>
+                          <span class="tag-check-desc" data-i18n="footer_fixes_help">Referencia a issue</span>
+                        </label>
+                        <label class="tag-check" for="footer_closes" data-prefix="Closes: #">
+                          <input class="form-check-input" type="checkbox" value="" id="footer_closes" />
+                          <span class="tag-check-code">Closes: #</span>
+                          <span class="tag-check-desc" data-i18n="footer_closes_help">Cierra issue</span>
+                        </label>
+                        <label class="tag-check" for="footer_deprecated" data-prefix="Deprecated:">
+                          <input class="form-check-input" type="checkbox" value="" id="footer_deprecated" />
+                          <span class="tag-check-code">Deprecated:</span>
+                          <span class="tag-check-desc" data-i18n="footer_deprecated_help">Obsoleto</span>
+                        </label>
+                        <label class="tag-check" for="footer_reviewed" data-prefix="Reviewed-by:">
+                          <input class="form-check-input" type="checkbox" value="" id="footer_reviewed" />
+                          <span class="tag-check-code">Reviewed-by:</span>
+                          <span class="tag-check-desc" data-i18n="footer_reviewed_help">Revisor</span>
+                        </label>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                <!-- Footer Textarea -->
-                <textarea
-                  id="commit_footer"
-                  class="form-control form-control-custom mono-input"
-                  rows="2"
-                  placeholder="Información de footer (ej: BREAKING CHANGE: se eliminó el endpoint v1, Closes: #104)..."
-                  data-i18n-placeholder="placeholder_footer"
-                  title="Referencias a issues o detalles de cambios disruptivos"
-                  data-i18n-title="tooltip_footer"
-                  data-bs-toggle="tooltip"
-                ></textarea>
+                  <textarea
+                    id="commit_footer"
+                    class="form-control field-input mono-input"
+                    rows="2"
+                    placeholder="BREAKING CHANGE: se eliminó el endpoint v1, Closes: #104"
+                    data-i18n-placeholder="placeholder_footer"
+                    title="Referencias a issues o detalles de cambios incompatibles"
+                    data-i18n-title="tooltip_footer"
+                  ></textarea>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- RIGHT COLUMN: Sticky Real-time Preview & Validation -->
-        <div class="col-12 col-lg-5">
-          <div class="sticky-preview d-flex flex-column gap-2">
-            <!-- Terminal Window Preview -->
-            <div class="terminal-box">
-              <div class="terminal-header">
-                <div class="terminal-dots">
-                  <span class="terminal-dot dot-red"></span>
-                  <span class="terminal-dot dot-yellow"></span>
-                  <span class="terminal-dot dot-green"></span>
-                </div>
-                <span class="terminal-title" data-i18n="preview_title"
-                  >commit-message.txt</span
-                >
-                <span id="lint_status_badge" class="badge bg-secondary">
-                  <i class="bi bi-clock me-1"></i>
-                  <span data-i18n="status_waiting">Esperando...</span>
-                </span>
-              </div>
-
-              <div class="terminal-body">
-                <pre id="commit_message" class="mb-0">
-your commit message will appear here</pre
-                >
-                <!-- Hidden helper div for MutationObserver -->
-                <div id="wip_message_to_be_linted" hidden>
-                  message to be linted
-                </div>
-              </div>
-
-              <div
-                class="p-2 bg-dark border-top border-secondary border-opacity-25 d-flex flex-wrap gap-2"
-                id="copy_buttons_container"
-              >
-                <div
-                  id="copy_to_clipboard_wrapper"
-                  class="btn-action-wrapper flex-grow-1 is-disabled"
-                  title="No se puede crear el commit"
-                  data-i18n-title="btn_disabled_title"
-                >
-                  <button
-                    id="copy_to_clipboard"
-                    type="button"
-                    class="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-2 py-1.5"
-                    disabled="disabled"
-                    accesskey="c"
-                    title="Copiar mensaje generado (Ctrl+Enter o Alt+C)"
-                  >
-                    <i class="bi bi-clipboard"></i>
-                    <span data-i18n="btn_copy_msg">Copiar Mensaje</span>
-                    <kbd
-                      class="badge bg-white text-dark bg-opacity-25 ms-1 small kbd-shortcut shortcut-primary"
-                      id="copy_shortcut_kbd"
-                      >Ctrl+↵</kbd
-                    >
-                  </button>
-                </div>
-                <div
-                  id="copy_git_cmd_wrapper"
-                  class="btn-action-wrapper is-disabled"
-                  title="No se puede crear el commit"
-                  data-i18n-title="btn_disabled_title"
-                >
-                  <button
-                    id="copy_git_cmd"
-                    type="button"
-                    class="btn btn-outline-light btn-sm d-flex align-items-center justify-content-center gap-2 py-1.5"
-                    disabled="disabled"
-                    title="Copiar como comando git commit (Ctrl+Shift+Enter)"
-                  >
-                    <i class="bi bi-terminal"></i>
-                    <span data-i18n="btn_copy_git">git commit -m</span>
-                    <kbd
-                      class="badge bg-white text-white bg-opacity-25 ms-1 small kbd-shortcut shortcut-git"
-                      id="git_shortcut_kbd"
-                      >Ctrl+⇧+↵</kbd
-                    >
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Linter Diagnostics Alert Container -->
-            <div
-              id="commit_message_container"
-              role="alert"
-              aria-live="polite"
-              aria-atomic="true"
-              class="alert alert-warning shadow-sm"
-            >
-              <div class="d-flex align-items-start gap-2">
-                <i
-                  id="commit_message_icon"
-                  class="bi bi-shield-exclamation fs-5 flex-shrink-0 text-warning"
-                ></i>
-                <div class="flex-grow-1" id="commit_message_warning">
-                  <div class="fw-bold mb-1">
-                    <i
-                      class="bi bi-exclamation-triangle-fill me-1 text-warning"
-                    ></i>
-                    No se puede crear el commit por las siguientes razones:
-                  </div>
-                  <ul class="mb-0 ps-3">
-                    <li>
-                      Debes seleccionar un tipo de commit válido (ej: feat, fix,
-                      chore, docs).
-                    </li>
-                    <li>
-                      Debes ingresar una descripción corta (subject) después de
-                      los dos puntos.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-
-            <!-- Quick Tips Card -->
-            <div class="card main-card border p-2.5 p-sm-3">
-              <h3
-                class="h6 fw-bold mb-1.5 text-body d-flex align-items-center gap-2"
-                style="font-size: 0.85rem"
-              >
-                <i class="bi bi-lightbulb text-warning"></i>
-                <span data-i18n="card_structure_title">Estructura Rápida</span>
-              </h3>
-              <div
-                class="p-2 rounded-2 font-monospace text-body-secondary border bg-body-tertiary"
-                style="font-size: 0.78rem; line-height: 1.4"
-              >
-                <span class="text-primary fw-bold">&lt;tipo&gt;</span
-                ><span class="text-info">(&lt;ámbito&gt;)</span
-                ><span class="text-danger fw-bold">[!]</span>:
-                <span class="text-body">&lt;descripción&gt;</span>
-                <br />
-                <span class="text-secondary" data-i18n="struct_body"
-                  >[cuerpo opcional]</span
-                >
-                <br />
-                <span class="text-secondary" data-i18n="struct_footer"
-                  >[footer(s) opcional(es)]</span
-                >
-              </div>
-            </div>
-
-            <!-- Keyboard Shortcuts Card -->
-            <div class="card main-card border p-2.5 p-sm-3">
-              <h3
-                class="h6 fw-bold mb-1.5 text-body d-flex align-items-center gap-2"
-                style="font-size: 0.85rem"
-              >
-                <i class="bi bi-keyboard text-primary"></i>
-                <span data-i18n="card_shortcuts_title">Atajos de Teclado</span>
-              </h3>
-              <div
-                class="small d-flex flex-column gap-1.5 text-body-secondary"
-                style="font-size: 0.8rem"
-              >
-                <div class="d-flex justify-content-between align-items-center">
-                  <span data-i18n="shortcut_copy_msg">Copiar mensaje</span>
-                  <span class="d-flex align-items-center gap-1">
-                    <kbd class="kbd-shortcut shortcut-primary">Ctrl+↵</kbd>
-                    <span
-                      class="text-muted"
-                      style="font-size: 0.72rem"
-                      data-i18n="shortcut_or"
-                      >o</span
-                    >
-                    <kbd class="kbd-shortcut shortcut-alt">Alt+C</kbd>
+          <!-- RIGHT COLUMN: Sticky Live Buffer & Diagnostics -->
+          <div class="col-12 col-lg-5">
+            <div class="sticky-preview">
+              <!-- High-contrast Commit Buffer (Focal Point) -->
+              <div class="buffer-pane">
+                <div class="buffer-header">
+                  <span class="buffer-filename" data-i18n="preview_title">commit-message.txt</span>
+                  <span id="lint_status_badge" class="status-pill is-empty">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span data-i18n="status_waiting">Sin completar</span>
                   </span>
                 </div>
-                <div class="d-flex justify-content-between align-items-center">
-                  <span data-i18n="shortcut_copy_git">Copiar comando git</span>
-                  <kbd class="kbd-shortcut shortcut-git">Ctrl+Shift+↵</kbd>
+
+                <div class="buffer-body">
+                  <pre id="commit_message" class="buffer-code mb-0">feat(auth): add google sso login</pre>
+                  <div id="wip_message_to_be_linted" hidden>message to be linted</div>
+                </div>
+
+                <div class="buffer-actions" id="copy_buttons_container">
+                  <div
+                    id="copy_to_clipboard_wrapper"
+                    class="btn-action-wrapper is-disabled flex-grow-1"
+                    title="Completa los campos obligatorios antes de copiar"
+                    data-i18n-title="btn_disabled_title"
+                  >
+                    <button
+                      id="copy_to_clipboard"
+                      type="button"
+                      class="btn-primary-action w-100"
+                      disabled="disabled"
+                      accesskey="c"
+                      title="Copiar mensaje (Ctrl+Enter o Alt+C)"
+                    >
+                      <i class="bi bi-clipboard" aria-hidden="true"></i>
+                      <span data-i18n="btn_copy_msg">Copiar mensaje</span>
+                      <kbd class="kbd-key shortcut-primary" id="copy_shortcut_kbd">Ctrl+↵</kbd>
+                    </button>
+                  </div>
+
+                  <div
+                    id="copy_git_cmd_wrapper"
+                    class="btn-action-wrapper is-disabled"
+                    title="Completa los campos obligatorios antes de copiar"
+                    data-i18n-title="btn_disabled_title"
+                  >
+                    <button
+                      id="copy_git_cmd"
+                      type="button"
+                      class="btn-secondary-action"
+                      disabled="disabled"
+                      title="Copiar comando git commit (Ctrl+Shift+Enter)"
+                    >
+                      <i class="bi bi-terminal" aria-hidden="true"></i>
+                      <span data-i18n="btn_copy_git">git commit -m</span>
+                      <kbd class="kbd-key shortcut-git" id="git_shortcut_kbd">Ctrl+⇧+↵</kbd>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Open Hairline Diagnostics Panel (No noisy yellow alarm box on empty state) -->
+              <div
+                id="commit_message_container"
+                role="alert"
+                aria-live="polite"
+                aria-atomic="true"
+                class="diagnostics-strip is-empty"
+              >
+                <i id="commit_message_icon" class="bi bi-circle diagnostics-icon" aria-hidden="true"></i>
+                <div class="diagnostics-content" id="commit_message_warning">
+                  <div class="diagnostics-title" data-i18n="lint_empty_title">Borrador vacío</div>
+                  <div class="diagnostics-desc" data-i18n="lint_empty_desc">
+                    Selecciona un tipo y escribe una descripción corta para validar el mensaje.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Compact Inline Structure & Shortcuts Ledger (Open, no stacked box soup) -->
+              <div class="meta-ledger">
+                <div class="meta-ledger-group">
+                  <h3 class="meta-heading" data-i18n="card_structure_title">Estructura</h3>
+                  <div class="syntax-line">
+                    <span class="tok-type">&lt;tipo&gt;</span><span class="tok-scope">(&lt;ámbito&gt;)</span><span class="tok-bang">[!]</span>: &lt;descripción&gt;
+                    <br />
+                    <span class="tok-muted" data-i18n="struct_body">[cuerpo opcional]</span>
+                    <br />
+                    <span class="tok-muted" data-i18n="struct_footer">[footer opcional]</span>
+                  </div>
+                </div>
+
+                <div class="meta-ledger-group meta-shortcuts">
+                  <h3 class="meta-heading" data-i18n="card_shortcuts_title">Atajos</h3>
+                  <div class="shortcut-row">
+                    <span data-i18n="shortcut_copy_msg">Copiar mensaje</span>
+                    <span class="shortcut-keys">
+                      <kbd class="kbd-inline shortcut-primary">Ctrl+↵</kbd>
+                      <span class="shortcut-or" data-i18n="shortcut_or">o</span>
+                      <kbd class="kbd-inline shortcut-alt">Alt+C</kbd>
+                    </span>
+                  </div>
+                  <div class="shortcut-row">
+                    <span data-i18n="shortcut_copy_git">Copiar comando git</span>
+                    <kbd class="kbd-inline shortcut-git">Ctrl+Shift+↵</kbd>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Documentation & Information Tabs Section -->
-      <div class="mt-3 mt-lg-4">
-        <ul class="nav nav-tabs nav-tabs-custom" id="infoTabs" role="tablist">
-          <li class="nav-item" role="presentation">
-            <button
-              class="nav-link active d-flex align-items-center gap-2"
-              id="types-tab"
-              data-bs-toggle="tab"
-              data-bs-target="#tab-types"
-              type="button"
-              role="tab"
-            >
-              <i class="bi bi-tags"></i>
-              <span data-i18n="tab_types">Tipos de Commit</span>
-            </button>
-          </li>
-          <li class="nav-item" role="presentation">
-            <button
-              class="nav-link d-flex align-items-center gap-2"
-              id="faq-tab"
-              data-bs-toggle="tab"
-              data-bs-target="#tab-faq"
-              type="button"
-              role="tab"
-            >
-              <i class="bi bi-question-circle"></i>
-              <span data-i18n="tab_faq">Reglas & FAQ</span>
-            </button>
-          </li>
-          <li class="nav-item" role="presentation">
-            <button
-              class="nav-link d-flex align-items-center gap-2"
-              id="about-tab"
-              data-bs-toggle="tab"
-              data-bs-target="#tab-about"
-              type="button"
-              role="tab"
-            >
-              <i class="bi bi-info-circle"></i>
-              <span data-i18n="tab_about">Acerca de & Descarga</span>
-            </button>
-          </li>
-          <li class="nav-item" role="presentation">
-            <button
-              class="nav-link d-flex align-items-center gap-2"
-              id="links-tab"
-              data-bs-toggle="tab"
-              data-bs-target="#tab-links"
-              type="button"
-              role="tab"
-            >
-              <i class="bi bi-link-45deg"></i>
-              <span data-i18n="tab_links">Recursos</span>
-            </button>
-          </li>
-        </ul>
+      <!-- Reference Ledger Section (Underline tabs, open hairlines) -->
+      <section class="reference-section" aria-label="Referencia de Conventional Commits">
+        <div class="tabs-bar" role="presentation">
+          <ul class="nav ledger-tabs" id="infoTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button
+                class="nav-link active"
+                id="types-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#tab-types"
+                type="button"
+                role="tab"
+                aria-controls="tab-types"
+                aria-selected="true"
+                data-i18n="tab_types"
+              >
+                Tipos
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button
+                class="nav-link"
+                id="faq-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#tab-faq"
+                type="button"
+                role="tab"
+                aria-controls="tab-faq"
+                aria-selected="false"
+                data-i18n="tab_faq"
+              >
+                Reglas y FAQ
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button
+                class="nav-link"
+                id="about-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#tab-about"
+                type="button"
+                role="tab"
+                aria-controls="tab-about"
+                aria-selected="false"
+                data-i18n="tab_about"
+              >
+                Privacidad
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button
+                class="nav-link"
+                id="links-tab"
+                data-bs-toggle="tab"
+                data-bs-target="#tab-links"
+                type="button"
+                role="tab"
+                aria-controls="tab-links"
+                aria-selected="false"
+                data-i18n="tab_links"
+              >
+                Recursos
+              </button>
+            </li>
+          </ul>
+        </div>
 
-        <div
-          class="tab-content info-tab-content shadow-sm"
-          id="infoTabsContent"
-        >
-          <!-- Tab 1: Types Reference -->
-          <div class="tab-pane fade show active" id="tab-types" role="tabpanel">
-            <h4
-              class="h6 fw-bold mb-3 text-uppercase text-muted"
-              data-i18n="types_title"
-            >
-              Estándar Conventional Commits
-            </h4>
-            <div class="table-responsive">
-              <table class="table table-sm table-hover align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th style="width: 140px" data-i18n="th_type">Tipo</th>
-                    <th data-i18n="th_desc">Descripción</th>
-                    <th data-i18n="th_semver">SemVer Impact</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-success-subtle text-success border border-success-subtle"
-                        >feat</span
-                      >
-                    </td>
-                    <td data-i18n="desc_feat">
-                      Nueva funcionalidad o característica para el usuario
-                      final.
-                    </td>
-                    <td><span class="badge bg-info text-dark">MINOR</span></td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-danger-subtle text-danger border border-danger-subtle"
-                        >fix</span
-                      >
-                    </td>
-                    <td data-i18n="desc_fix">
-                      Solución a un defecto o fallo detectado en la aplicación.
-                    </td>
-                    <td><span class="badge bg-secondary">PATCH</span></td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-primary-subtle text-primary border border-primary-subtle"
-                        >docs</span
-                      >
-                    </td>
-                    <td data-i18n="desc_docs">
-                      Cambios exclusivamente en documentación (README, manuales,
-                      docstrings).
-                    </td>
-                    <td>
-                      <span
-                        class="badge bg-body-secondary text-body-secondary border"
-                        data-i18n="semver_none"
-                        >Ninguno</span
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle"
-                        >refactor</span
-                      >
-                    </td>
-                    <td data-i18n="desc_refactor">
-                      Reestructuración de código sin alterar comportamiento
-                      externo ni corregir bugs.
-                    </td>
-                    <td><span class="badge bg-secondary">PATCH</span></td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-info-subtle text-info-emphasis border border-info-subtle"
-                        >perf</span
-                      >
-                    </td>
-                    <td data-i18n="desc_perf">
-                      Modificación que optimiza el rendimiento o velocidad de
-                      procesamiento.
-                    </td>
-                    <td><span class="badge bg-secondary">PATCH</span></td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-body-secondary text-body border border-secondary-subtle"
-                        >test</span
-                      >
-                    </td>
-                    <td data-i18n="desc_test">
-                      Añadir o corregir pruebas unitarias, de integración o
-                      suites de test.
-                    </td>
-                    <td>
-                      <span
-                        class="badge bg-body-secondary text-body-secondary border"
-                        data-i18n="semver_none"
-                        >Ninguno</span
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"
-                        >build</span
-                      >
-                    </td>
-                    <td data-i18n="desc_build">
-                      Cambios en dependencias externas o herramientas de
-                      compilación/bundling (npm, gradle).
-                    </td>
-                    <td>
-                      <span
-                        class="badge bg-body-secondary text-body-secondary border"
-                        data-i18n="semver_none"
-                        >Ninguno</span
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"
-                        >ci</span
-                      >
-                    </td>
-                    <td data-i18n="desc_ci">
-                      Ajustes en integración continua (GitHub Actions, Netlify,
-                      Travis, GitLab CI).
-                    </td>
-                    <td>
-                      <span
-                        class="badge bg-body-secondary text-body-secondary border"
-                        data-i18n="semver_none"
-                        >Ninguno</span
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span
-                        class="type-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle"
-                        >chore</span
-                      >
-                    </td>
-                    <td data-i18n="desc_chore">
-                      Tareas rutinarias de mantenimiento que no afectan el
-                      código de producción.
-                    </td>
-                    <td>
-                      <span
-                        class="badge bg-body-secondary text-body-secondary border"
-                        data-i18n="semver_none"
-                        >Ninguno</span
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <span class="type-pill bg-danger text-white"
-                        >! (Breaking)</span
-                      >
-                    </td>
-                    <td data-i18n-html="desc_breaking">
-                      Cualquier tipo con signo de exclamación
-                      <code>!</code> indica un cambio disruptivo.
-                    </td>
-                    <td><span class="badge bg-danger">MAJOR</span></td>
-                  </tr>
-                </tbody>
-              </table>
+        <div class="tab-content ledger-content" id="infoTabsContent">
+          <!-- Tab 1: Complete 11 Types + Breaking Reference -->
+          <div class="tab-pane fade show active" id="tab-types" role="tabpanel" aria-labelledby="types-tab">
+            <div class="ledger-head">
+              <h2 class="section-heading mb-0" data-i18n="types_title">Referencia de tipos</h2>
+              <p class="ledger-hint mb-0" data-i18n="types_hint">
+                Haz clic en un tipo para seleccionarlo en el editor.
+              </p>
+            </div>
+
+            <div class="type-ledger" role="table" aria-label="Tipos de commit">
+              <div class="type-ledger-head" role="row">
+                <span role="columnheader" data-i18n="th_type">Tipo</span>
+                <span role="columnheader" data-i18n="th_desc">Cuándo usarlo</span>
+                <span role="columnheader" class="text-sm-end" data-i18n="th_semver">SemVer</span>
+              </div>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="feat" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-feat">feat</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_feat">Nueva funcionalidad para quien usa el producto.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-minor">MINOR</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="fix" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-fix">fix</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_fix">Corrección de un fallo o defecto.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-patch">PATCH</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="docs" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-docs">docs</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_docs">Cambios solo en documentación (README, guías, docstrings).</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="style" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">style</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_style">Formato, espacios, sangría o puntuación sin cambios de lógica.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="refactor" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-warn">refactor</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_refactor">Reestructuración de código que no añade funciones ni corrige bugs.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-patch">PATCH</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="perf" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-docs">perf</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_perf">Cambio que mejora el rendimiento.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-patch">PATCH</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="test" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">test</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_test">Añadir o ajustar pruebas unitarias o de integración.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="build" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">build</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_build">Cambios en dependencias o sistema de compilación (npm, pnpm, gradle).</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="ci" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">ci</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_ci">Cambios en integración continua (GitHub Actions, Netlify, GitLab CI).</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="chore" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">chore</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_chore">Tareas de mantenimiento que no alteran el código de producción.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <button type="button" class="type-ledger-row is-interactive" data-select-type="revert" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-neutral">revert</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n="desc_revert">Revierte un commit anterior del historial.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-none" data-i18n="semver_none">Ninguno</span></span>
+              </button>
+
+              <div class="type-ledger-row" role="row">
+                <span class="ledger-type-cell" role="cell"><span class="type-tag is-major">! breaking</span></span>
+                <span class="ledger-desc-cell" role="cell" data-i18n-html="desc_breaking">Cualquier tipo seguido de <code>!</code> indica un cambio incompatible.</span>
+                <span class="ledger-semver-cell" role="cell"><span class="semver-tag is-major">MAJOR</span></span>
+              </div>
             </div>
           </div>
 
           <!-- Tab 2: FAQ & Rules -->
-          <div class="tab-pane fade" id="tab-faq" role="tabpanel">
-            <div class="row g-4">
-              <div class="col-md-6">
-                <h5 class="h6 fw-bold text-primary">
-                  <i class="bi bi-rulers me-2"></i
-                  ><span data-i18n="faq_q1"
-                    >¿Por qué la regla de los 50 caracteres?</span
-                  >
-                </h5>
-                <p class="text-muted small" data-i18n-html="faq_a1">
-                  La primera línea es el resumen de la vista compacta en
-                  herramientas como <code>git log --oneline</code>, GitHub y
-                  terminales. Mantenerla en 50 caracteres garantiza que sea
-                  legible sin truncamiento.
-                </p>
+          <div class="tab-pane fade" id="tab-faq" role="tabpanel" aria-labelledby="faq-tab">
+            <div class="row g-4 faq-grid">
+              <div class="col-12 col-md-6">
+                <div class="faq-item">
+                  <h3 class="faq-q" data-i18n="faq_q1">Por qué 50 caracteres en la primera línea</h3>
+                  <p class="faq-a mb-0" data-i18n-html="faq_a1">
+                    La primera línea aparece como resumen en <code>git log --oneline</code>, GitHub y terminales. Con 50 caracteres se lee entera sin truncarse.
+                  </p>
+                </div>
               </div>
-              <div class="col-md-6">
-                <h5 class="h6 fw-bold text-primary">
-                  <i class="bi bi-text-wrap me-2"></i
-                  ><span data-i18n="faq_q2"
-                    >¿Por qué envolver a 72 caracteres?</span
-                  >
-                </h5>
-                <p class="text-muted small" data-i18n-html="faq_a2">
-                  Git formatea las entradas con una sangría predeterminada en
-                  los comandos de consola. Un límite de 72 caracteres evita
-                  saltos de línea irregulares en terminales estándar de 80
-                  columnas.
-                </p>
+              <div class="col-12 col-md-6">
+                <div class="faq-item">
+                  <h3 class="faq-q" data-i18n="faq_q2">Por qué envolver a 72 caracteres</h3>
+                  <p class="faq-a mb-0" data-i18n-html="faq_a2">
+                    Git añade sangría al mostrar mensajes en consola. El límite de 72 caracteres evita saltos irregulares en terminales de 80 columnas.
+                  </p>
+                </div>
               </div>
-              <div class="col-md-6">
-                <h5 class="h6 fw-bold text-primary">
-                  <i class="bi bi-slash-circle me-2"></i
-                  ><span data-i18n="faq_q3"
-                    >¿Por qué evitar barras invertidas (\)?</span
-                  >
-                </h5>
-                <p class="text-muted small" data-i18n-html="faq_a3">
-                  Las contrabarras (<code>\</code>) pueden interpretarse como
-                  caracteres de escape en scripts de CI/CD, shells o parsers de
-                  Markdown, provocando errores inesperados en el historial.
-                </p>
+              <div class="col-12 col-md-6">
+                <div class="faq-item">
+                  <h3 class="faq-q" data-i18n="faq_q3">Por qué evitar barras invertidas (\)</h3>
+                  <p class="faq-a mb-0" data-i18n-html="faq_a3">
+                    Las contrabarras (<code>\</code>) se interpretan como caracteres de escape en shells, scripts de CI/CD y parsers de Markdown.
+                  </p>
+                </div>
               </div>
-              <div class="col-md-6">
-                <h5 class="h6 fw-bold text-primary">
-                  <i class="bi bi-chat-dots me-2"></i
-                  ><span data-i18n="faq_q4"
-                    >¿Por qué tiempo imperativo presente?</span
-                  >
-                </h5>
-                <p class="text-muted small" data-i18n-html="faq_a4">
-                  Sigue la propia convención de Git (por ejemplo: "Merge
-                  branch..."). Al leer el commit se completa la frase:
-                  <em
-                    >"Si se aplica este commit, este cambio va a [tu
-                    descripción]"</em
-                  >.
-                </p>
+              <div class="col-12 col-md-6">
+                <div class="faq-item">
+                  <h3 class="faq-q" data-i18n="faq_q4">Por qué modo imperativo presente</h3>
+                  <p class="faq-a mb-0" data-i18n-html="faq_a4">
+                    Sigue la convención de Git ("Merge branch..."). El asunto completa la frase: <em>"Si se aplica este commit, va a [tu descripción]"</em>.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Tab 3: About & Offline Download -->
-          <div class="tab-pane fade" id="tab-about" role="tabpanel">
-            <div class="row align-items-center g-4">
-              <div class="col-md-8">
-                <h5 class="h6 fw-bold" data-i18n="about_title">
-                  Privacidad y Uso Offline
-                </h5>
-                <p class="text-muted small mb-3" data-i18n-html="about_desc">
-                  <strong>Commitlint_D'oh!</strong> es una herramienta
-                  open-source diseñada para escribir commits conformes con el
-                  estándar sin requerir configuraciones adicionales en tu
-                  entorno de desarrollo. Todo se ejecuta 100% en tu navegador de
-                  forma privada (sin enviar datos a ningún servidor externo).
+          <!-- Tab 3: Privacy & Offline Download -->
+          <div class="tab-pane fade" id="tab-about" role="tabpanel" aria-labelledby="about-tab">
+            <div class="row g-4 align-items-start">
+              <div class="col-12 col-md-7">
+                <h2 class="section-heading mb-2" data-i18n="about_title">Se ejecuta por completo en tu navegador</h2>
+                <p class="about-desc mb-3" data-i18n-html="about_desc">
+                  <strong>commitlint_d'oh!</strong> es una herramienta de código abierto para redactar commits conforme al estándar sin instalar nada ni configurar hooks locales. No envía datos a servidores externos ni carga recursos desde CDNs.
                 </p>
-                <div class="d-flex flex-wrap gap-2">
-                  <a
-                    id="zip_file_button"
-                    href="https://commitlint.online/commitlint_d-oh-v0.0.13.zip"
-                    class="btn btn-primary btn-sm d-inline-flex align-items-center gap-2"
-                  >
-                    <i class="bi bi-download"></i>
-                    <span data-i18n="btn_download_zip"
-                      >Descargar archivo ZIP para uso offline</span
-                    >
-                  </a>
-                </div>
+                <a
+                  id="zip_file_button"
+                  href="https://commitlint.online/commitlint_d-oh-v0.0.13.zip"
+                  class="btn-primary-action d-inline-flex text-decoration-none"
+                >
+                  <i class="bi bi-download" aria-hidden="true"></i>
+                  <span data-i18n="btn_download_zip">Descargar ZIP para uso offline</span>
+                </a>
               </div>
-              <div class="col-md-4 text-md-end">
-                <div class="p-3 bg-body-tertiary rounded border text-start">
-                  <div class="fw-bold small mb-1" data-i18n="about_benefits">
-                    Beneficios:
-                  </div>
-                  <ul class="list-unstyled small text-muted mb-0">
-                    <li>
-                      <i class="bi bi-check2 text-success me-1"></i>
-                      <span data-i18n="benefit_1">Privacidad total</span>
-                    </li>
-                    <li>
-                      <i class="bi bi-check2 text-success me-1"></i>
-                      <span data-i18n="benefit_2"
-                        >Modo Claro y Modo Oscuro</span
-                      >
-                    </li>
-                    <li>
-                      <i class="bi bi-check2 text-success me-1"></i>
-                      <span data-i18n="benefit_3"
-                        >Sin dependencias pesadas</span
-                      >
-                    </li>
-                    <li>
-                      <i class="bi bi-check2 text-success me-1"></i>
-                      <span data-i18n="benefit_4">Agnóstico a lenguajes</span>
-                    </li>
-                    <li>
-                      <i class="bi bi-check2 text-success me-1"></i>
-                      <span data-i18n="benefit_5"
-                        >Despliegue instantáneo en Netlify</span
-                      >
-                    </li>
-                  </ul>
-                </div>
+
+              <div class="col-12 col-md-5">
+                <h3 class="meta-heading mb-2" data-i18n="about_benefits">Características</h3>
+                <ul class="ruled-list list-unstyled mb-0">
+                  <li data-i18n="benefit_1">Privacidad total: cero envíos de datos</li>
+                  <li data-i18n="benefit_2">Fuentes e iconos autoalojados</li>
+                  <li data-i18n="benefit_3">Tema claro y oscuro persistente</li>
+                  <li data-i18n="benefit_4">Guardado automático en localStorage</li>
+                  <li data-i18n="benefit_5">Funciona con cualquier lenguaje o repo</li>
+                </ul>
               </div>
             </div>
           </div>
 
           <!-- Tab 4: Links & Credits -->
-          <div class="tab-pane fade" id="tab-links" role="tabpanel">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <div class="card h-100 border p-3">
-                  <h6 class="fw-bold text-body mb-2">
-                    <i class="bi bi-journal-bookmark me-1 text-primary"></i>
-                    <span data-i18n="reading_title">Lecturas recomendadas</span>
-                  </h6>
-                  <ul class="small text-muted mb-0 ps-3">
-                    <li>
-                      <a
-                        href="https://cbea.ms/git-commit/"
-                        target="_blank"
-                        rel="noopener"
-                        >How to Write a Git Commit Message</a
-                      >
-                      (Chris Beams)
-                    </li>
-                    <li>
-                      <a
-                        href="https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html"
-                        target="_blank"
-                        rel="noopener"
-                        >A Note About Git Commit Messages</a
-                      >
-                      (Tim Pope)
-                    </li>
-                    <li>
-                      <a
-                        href="https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md"
-                        target="_blank"
-                        rel="noopener"
-                        >Angular Commit Message Guidelines</a
-                      >
-                    </li>
-                  </ul>
-                </div>
+          <div class="tab-pane fade" id="tab-links" role="tabpanel" aria-labelledby="links-tab">
+            <div class="row g-4">
+              <div class="col-12 col-md-6">
+                <h3 class="meta-heading mb-2" data-i18n="reading_title">Lecturas</h3>
+                <ul class="ruled-list list-unstyled mb-0">
+                  <li>
+                    <a href="https://cbea.ms/git-commit/" target="_blank" rel="noopener">
+                      How to Write a Git Commit Message
+                    </a>
+                    <span class="link-author">Chris Beams</span>
+                  </li>
+                  <li>
+                    <a href="https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html" target="_blank" rel="noopener">
+                      A Note About Git Commit Messages
+                    </a>
+                    <span class="link-author">Tim Pope</span>
+                  </li>
+                  <li>
+                    <a href="https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md" target="_blank" rel="noopener">
+                      Angular Commit Message Guidelines
+                    </a>
+                  </li>
+                </ul>
               </div>
-              <div class="col-md-6">
-                <div class="card h-100 border p-3">
-                  <h6 class="fw-bold text-body mb-2">
-                    <i class="bi bi-heart me-1 text-danger"></i>
-                    <span data-i18n="credits_title">Créditos y Recursos</span>
-                  </h6>
-                  <ul class="small text-muted mb-0 ps-3">
-                    <li>
-                      <span data-i18n="credit_regex_by"
-                        >Expresión regular de validación por</span
-                      >
-                      <a
-                        href="https://gist.github.com/marcojahn/482410b728c31b221b70ea6d2c433f0c"
-                        target="_blank"
-                        rel="noopener"
-                        >Marco Jahn</a
-                      >
-                    </li>
-                    <li>
-                      <span data-i18n="credit_bootstrap_by"
-                        >Estilos base con</span
-                      >
-                      <a
-                        href="https://getbootstrap.com"
-                        target="_blank"
-                        rel="noopener"
-                        >Bootstrap 5</a
-                      >
-                    </li>
-                    <li>
-                      <span data-i18n="credit_original_by"
-                        >Repositorio original por</span
-                      >
-                      <a
-                        href="https://github.com/VividVenturesLLC/commitlint_doh"
-                        target="_blank"
-                        rel="noopener"
-                        >VividVenturesLLC</a
-                      >
-                    </li>
-                  </ul>
-                </div>
+
+              <div class="col-12 col-md-6">
+                <h3 class="meta-heading mb-2" data-i18n="credits_title">Créditos</h3>
+                <ul class="ruled-list list-unstyled mb-0">
+                  <li>
+                    <span data-i18n="credit_regex_by">Expresión regular de validación por</span>
+                    <a href="https://gist.github.com/marcojahn/482410b728c31b221b70ea6d2c433f0c" target="_blank" rel="noopener">Marco Jahn</a>
+                  </li>
+                  <li>
+                    <span data-i18n="credit_bootstrap_by">Base de utilidades con</span>
+                    <a href="https://getbootstrap.com" target="_blank" rel="noopener">Bootstrap 5</a>
+                  </li>
+                  <li>
+                    <span data-i18n="credit_original_by">Repositorio original por</span>
+                    <a href="https://github.com/VividVenturesLLC/commitlint_doh" target="_blank" rel="noopener">VividVenturesLLC</a>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     </main>
 
     <!-- Footer -->
-    <footer class="mt-auto">
-      <div
-        class="container-xl d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2"
-      >
-        <div class="d-flex align-items-center gap-2">
-          <span class="fw-bold text-body">COMMITLINT_D'oh!</span>
-          <span class="text-muted">&copy; Open Source. MIT License.</span>
+    <footer class="site-footer">
+      <div class="container-xl page-wrap footer-inner">
+        <div class="footer-brand">
+          <span class="footer-wordmark">commitlint_d'oh!</span>
+          <span class="footer-meta" data-i18n="footer_license">Licencia MIT</span>
         </div>
-        <div>
-          <a
-            href="https://github.com/emamut/commitlint_doh"
-            target="_blank"
-            rel="noopener"
-            class="text-muted text-decoration-none me-3"
-          >
-            <i class="bi bi-github me-1"></i
-            ><span data-i18n="footer_repo">Repositorio</span>
+        <div class="footer-links">
+          <a href="https://github.com/emamut/commitlint_doh" target="_blank" rel="noopener" data-i18n="footer_repo">
+            Repositorio
           </a>
-          <a
-            href="https://www.conventionalcommits.org"
-            target="_blank"
-            rel="noopener"
-            class="text-muted text-decoration-none"
-          >
-            <i class="bi bi-box-arrow-up-right me-1"></i
-            ><span data-i18n="footer_spec">Especificación</span>
+          <a href="https://www.conventionalcommits.org" target="_blank" rel="noopener" data-i18n="footer_spec">
+            Especificación
           </a>
         </div>
       </div>
     </footer>
 
-    <!-- Toast Notification for Copy Actions -->
-    <div
-      class="toast-container position-fixed bottom-0 end-0 p-3"
-      style="z-index: 1090"
-    >
+    <!-- Toast Notification -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090">
       <div
         id="copy_toast"
-        class="toast align-items-center text-bg-dark border border-secondary shadow"
+        class="toast app-toast"
         role="alert"
         aria-live="assertive"
         aria-atomic="true"
       >
-        <div class="d-flex">
-          <div
-            class="toast-body d-flex align-items-center gap-2"
-            id="copy_toast_body"
-          >
-            <i class="bi bi-check2-circle text-success fs-5"></i>
-            <span data-i18n="toast_copied_msg"
-              >Mensaje de commit copiado al portapapeles</span
-            >
+        <div class="d-flex align-items-start">
+          <div class="toast-body d-flex align-items-center gap-2" id="copy_toast_body">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <span data-i18n="toast_copied_msg">Mensaje de commit copiado al portapapeles.</span>
           </div>
           <button
             type="button"
-            class="btn-close btn-close-white me-2 m-auto"
+            class="btn-close btn-close-white me-2 mt-2"
             data-bs-dismiss="toast"
             aria-label="Cerrar"
           ></button>

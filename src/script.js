@@ -1,5 +1,5 @@
 // ==========================================================================
-// Commitlint D'oh - Main Logic & Validation
+// commitlint_d'oh! — Main Logic & Validation
 // ==========================================================================
 
 import * as bootstrap from 'bootstrap';
@@ -16,26 +16,135 @@ if (document.readyState === "loading") {
     main();
 }
 
+// Page Loader — adapted from 21st.dev elements-/loader-terminal-decode
+function initPageLoader() {
+    const overlay = document.getElementById("page_loader");
+    const output = document.getElementById("terminal_decode_loader");
+    const charsContainer = output ? output.querySelector(".decode-chars") : null;
+    const barFill = document.getElementById("loader_bar_fill");
+    if (!overlay || !output || !charsContainer) return;
+
+    const targetText = output.getAttribute("data-text") || "commitlint_d'oh!";
+    const charset = "!@#$%^&*()_+-=[]{}|;:,.<>?/~";
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const charSpeed = 30;
+    const minDuration = reducedMotion ? 120 : targetText.length * charSpeed + 180;
+    const maxTimeout = 1800;
+
+    let rafId = null;
+    let dismissed = false;
+    let pageReady = document.readyState === "complete";
+    let fontsReady = !document.fonts;
+    const startTime = performance.now();
+    let lastResolveTime = 0;
+    let resolvedCount = 0;
+
+    const spans = targetText.split("").map((ch) => {
+        const span = document.createElement("span");
+        span.className = "decode-char";
+        if (ch === " " || reducedMotion) {
+            span.textContent = ch;
+            span.classList.add("is-resolved");
+            resolvedCount++;
+        } else {
+            span.textContent = charset[Math.floor(Math.random() * charset.length)];
+        }
+        return span;
+    });
+
+    charsContainer.textContent = "";
+    spans.forEach((span) => charsContainer.appendChild(span));
+
+    function finishLoader() {
+        if (dismissed) return;
+        dismissed = true;
+        if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+        spans.forEach((span, idx) => {
+            span.textContent = targetText[idx];
+            span.classList.add("is-resolved");
+        });
+        if (barFill) barFill.style.width = "100%";
+
+        overlay.classList.add("is-hidden");
+        overlay.setAttribute("aria-hidden", "true");
+        setTimeout(() => {
+            overlay.remove();
+        }, 360);
+    }
+
+    function tick(now) {
+        if (dismissed) return;
+        const elapsed = now - startTime;
+
+        if (!reducedMotion) {
+            if (resolvedCount < targetText.length && elapsed - lastResolveTime >= charSpeed) {
+                while (resolvedCount < targetText.length && targetText[resolvedCount] === " ") {
+                    spans[resolvedCount].textContent = " ";
+                    spans[resolvedCount].classList.add("is-resolved");
+                    resolvedCount++;
+                }
+                if (resolvedCount < targetText.length) {
+                    spans[resolvedCount].textContent = targetText[resolvedCount];
+                    spans[resolvedCount].classList.add("is-resolved");
+                    resolvedCount++;
+                    lastResolveTime = elapsed;
+                }
+            }
+
+            for (let i = resolvedCount; i < targetText.length; i++) {
+                if (targetText[i] !== " ") {
+                    spans[i].textContent = charset[Math.floor(Math.random() * charset.length)];
+                }
+            }
+        }
+
+        const decodeProgress = resolvedCount / targetText.length;
+        const timeProgress = Math.min(1, elapsed / minDuration);
+        if (barFill) {
+            barFill.style.width = `${Math.round(Math.max(decodeProgress, timeProgress) * 100)}%`;
+        }
+
+        if (elapsed >= minDuration && pageReady && fontsReady && resolvedCount >= targetText.length) {
+            finishLoader();
+            return;
+        }
+
+        if (elapsed >= maxTimeout) {
+            finishLoader();
+            return;
+        }
+
+        rafId = requestAnimationFrame(tick);
+    }
+
+    if (!pageReady) {
+        window.addEventListener("load", () => { pageReady = true; }, { once: true });
+    }
+    if (!fontsReady && document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => { fontsReady = true; }).catch(() => { fontsReady = true; });
+    }
+
+    setTimeout(finishLoader, maxTimeout + 100);
+    rafId = requestAnimationFrame(tick);
+}
+
+initPageLoader();
+
 function main() {
+    let hasInteracted = false;
 
     function get_version() {
-        const version = "0.0.13"; // edit after semver major.minor.patch update
-        return version;
+        return "0.0.13";
     }
 
     function displayVersion(div_id) {
-        /**
-         * Display app version number in the provided html tag id.
-         * Changes the background color from red to green if this
-         * javascript is running.
-         */
-        let element = document.getElementById(div_id);
+        const element = document.getElementById(div_id);
         if (element) {
-            element.innerHTML = "v" + get_version();
-            if (element.classList.contains('bg-danger')) {
-                element.classList.remove('bg-danger');
-                element.classList.add('bg-success');
-            }
+            element.textContent = "v" + get_version();
+            element.classList.remove("is-halted");
         }
     }
 
@@ -62,7 +171,7 @@ function main() {
             }
         });
 
-        const brand = document.querySelector('.navbar-brand');
+        const brand = document.querySelector('.brand-link');
         if (brand) {
             brand.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -73,7 +182,7 @@ function main() {
     }
     initUrlHashProtection();
 
-    // Enable Bootstrap tooltips
+    // Enable Bootstrap tooltips on elements with data-bs-toggle="tooltip"
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
     [...tooltipTriggerList].forEach((tooltipTriggerEl) => {
         try {
@@ -83,7 +192,10 @@ function main() {
         }
     });
 
-    const isMac = typeof navigator !== "undefined" && (/Mac|iPod|iPhone|iPad/.test(navigator.platform || "") || /Macintosh|Mac OS X/.test(navigator.userAgent || ""));
+    const isMac = typeof navigator !== "undefined" && (
+        /Mac|iPod|iPhone|iPad/.test(navigator.platform || "") ||
+        /Macintosh|Mac OS X/.test(navigator.userAgent || "")
+    );
     const shortcutLabel = isMac ? "⌘↵" : "Ctrl+↵";
     const gitShortcutLabel = isMac ? "⌘⇧↵" : "Ctrl+⇧+↵";
 
@@ -95,6 +207,98 @@ function main() {
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;")
             .replace(/'/g, "&#039;");
+    }
+
+    function syncTypeChips(selectedType) {
+        const chips = document.querySelectorAll('.type-chip[data-type]');
+        chips.forEach((chip) => {
+            const isActive = chip.getAttribute('data-type') === selectedType;
+            chip.classList.toggle('is-selected', isActive);
+            chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+
+        const hintEl = document.getElementById('type_hint');
+        if (hintEl) {
+            const key = selectedType ? `type_hint_${selectedType}` : 'type_hint_default';
+            hintEl.textContent = t(key);
+        }
+    }
+
+    function renderHighlightedCommit({ type, scopeRaw, exclamation, subject, body, footer, isPlaceholder }) {
+        const el = document.getElementById('commit_message');
+        if (!el) return;
+
+        if (isPlaceholder) {
+            el.classList.add('is-placeholder');
+            el.innerHTML =
+                `<span class="tok-type">feat</span><span class="tok-scope">(auth)</span>: ` +
+                `<span class="tok-subject">add google sso login</span>\n\n` +
+                `<span class="tok-body">Implement OAuth 2.0 flow with Google identity provider.</span>\n\n` +
+                `<span class="tok-footer">Closes: #42</span>`;
+            return;
+        }
+
+        el.classList.remove('is-placeholder');
+        let html = '';
+        if (type) {
+            html += `<span class="tok-type">${escapeHtml(type)}</span>`;
+        }
+        if (scopeRaw) {
+            html += `<span class="tok-scope">${escapeHtml(scopeRaw)}</span>`;
+        }
+        if (exclamation) {
+            html += `<span class="tok-bang">${escapeHtml(exclamation)}</span>`;
+        }
+        html += `: <span class="tok-subject">${escapeHtml(subject)}</span>`;
+
+        if (body) {
+            html += `\n\n<span class="tok-body">${escapeHtml(body)}</span>`;
+        }
+        if (footer) {
+            html += `\n\n<span class="tok-footer">${escapeHtml(footer)}</span>`;
+        }
+
+        el.innerHTML = html;
+    }
+
+    function updateRuler(lineLen, isEmptyHeader) {
+        const counter = document.getElementById('first_line_counter');
+        const fill = document.getElementById('subject_ruler_fill');
+
+        if (counter) {
+            counter.textContent = `${lineLen} / 50`;
+            counter.className = 'counter-readout';
+            if (isEmptyHeader || lineLen === 0) {
+                counter.classList.add('is-idle');
+            } else if (lineLen <= 50) {
+                counter.classList.add('is-ok');
+            } else if (lineLen <= 72) {
+                counter.classList.add('is-warn');
+            } else {
+                counter.classList.add('is-err');
+            }
+        }
+
+        if (fill) {
+            const pct = Math.min(100, (lineLen / 72) * 100);
+            fill.style.width = `${pct}%`;
+            fill.className = 'ruler-fill';
+            if (lineLen > 72) {
+                fill.classList.add('is-err');
+            } else if (lineLen > 50) {
+                fill.classList.add('is-warn');
+            }
+        }
+    }
+
+    function isFormPristine() {
+        const type = document.getElementById("commit_type")?.value || "";
+        const scope = document.getElementById("commit_scope")?.value.trim() || "";
+        const excl = document.getElementById("commit_exclamation")?.value || "";
+        const subj = document.getElementById("commit_subject")?.value || "";
+        const body = document.getElementById("commit_body")?.value || "";
+        const foot = document.getElementById("commit_footer")?.value || "";
+        return !type && !scope && !excl && !subj && !body && !foot;
     }
 
     class lint_warning_messages {
@@ -109,7 +313,7 @@ function main() {
         reasons = [];
 
         display_lint_message(msg) {
-            let cleanMsg = typeof msg === "string" ? msg.replace(/^•\s*/, '').trim() : "";
+            const cleanMsg = typeof msg === "string" ? msg.replace(/^•\s*/, '').trim() : "";
             if (cleanMsg && !this.reasons.includes(cleanMsg)) {
                 this.reasons.push(cleanMsg);
             }
@@ -117,7 +321,7 @@ function main() {
 
         clear_lint_message() {
             this.reasons = [];
-            let commit_message_warning = document.getElementById('commit_message_warning');
+            const commit_message_warning = document.getElementById('commit_message_warning');
             if (commit_message_warning) {
                 commit_message_warning.innerHTML = "";
             }
@@ -131,19 +335,16 @@ function main() {
 
     class conventional_lint {
         conventional(msg) {
-            /**
-             * @param {text} msg - the entire commit message to be linted
-             */
-            let pattern = /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([\w\-\.\p{L}]+\))?(!)?: (.+)([\s\S]*)/u;
-            let is_conventional_bool = pattern.test(msg);
-            let copy_button = document.getElementById("copy_to_clipboard");
-            let copy_git_btn = document.getElementById("copy_git_cmd");
-            let copy_btn_wrapper = document.getElementById("copy_to_clipboard_wrapper");
-            let copy_git_wrapper = document.getElementById("copy_git_cmd_wrapper");
-            let commit_message_container = document.getElementById("commit_message_container");
-            let commit_message_warning = document.getElementById("commit_message_warning");
-            let commit_icon = document.getElementById("commit_message_icon");
-            let status_badge = document.getElementById("lint_status_badge");
+            const pattern = /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([\w\-\.\p{L}]+\))?(!)?: (.+)([\s\S]*)/u;
+            const is_conventional_bool = pattern.test(msg);
+            const copy_button = document.getElementById("copy_to_clipboard");
+            const copy_git_btn = document.getElementById("copy_git_cmd");
+            const copy_btn_wrapper = document.getElementById("copy_to_clipboard_wrapper");
+            const copy_git_wrapper = document.getElementById("copy_git_cmd_wrapper");
+            const commit_message_container = document.getElementById("commit_message_container");
+            const commit_message_warning = document.getElementById("commit_message_warning");
+            const commit_icon = document.getElementById("commit_message_icon");
+            const status_badge = document.getElementById("lint_status_badge");
 
             let reasons = lwm.get_reasons();
 
@@ -172,64 +373,88 @@ function main() {
                     copy_git_wrapper.removeAttribute("title");
                 }
                 if (commit_message_container) {
-                    commit_message_container.setAttribute("class", "alert alert-success shadow-sm");
+                    commit_message_container.className = "diagnostics-strip is-success";
                 }
                 if (commit_icon) {
-                    commit_icon.className = "bi bi-check-circle-fill fs-5 flex-shrink-0 text-success";
+                    commit_icon.className = "bi bi-check-circle diagnostics-icon";
                 }
                 if (commit_message_warning) {
                     commit_message_warning.innerHTML = `
-                        <div class="fw-bold mb-1">${escapeHtml(t("lint_valid_title"))}</div>
-                        <div class="small">${escapeHtml(t("lint_valid_desc"))}</div>
+                        <div class="diagnostics-title">${escapeHtml(t("lint_valid_title"))}</div>
+                        <div class="diagnostics-desc">${escapeHtml(t("lint_valid_desc"))}</div>
                     `;
                 }
                 if (status_badge) {
-                    status_badge.className = "badge bg-success";
-                    status_badge.innerHTML = `<i class="bi bi-check-circle me-1"></i> ${escapeHtml(t("status_valid"))}`;
+                    status_badge.className = "status-pill is-valid";
+                    status_badge.innerHTML = `<span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(t("status_valid"))}</span>`;
                 }
-            } else {
-                if (copy_button) {
-                    copy_button.setAttribute("disabled", "disabled");
-                    copy_button.classList.add("disabled");
-                }
-                if (copy_git_btn) {
-                    copy_git_btn.setAttribute("disabled", "disabled");
-                    copy_git_btn.classList.add("disabled");
-                }
+                return;
+            }
 
-                const reasonsTooltip = `${t("feedback_cannot_create")}:\n` + reasons.map(r => `• ${r}`).join("\n");
-                if (copy_button) copy_button.setAttribute("title", reasonsTooltip);
-                if (copy_git_btn) copy_git_btn.setAttribute("title", reasonsTooltip);
-                if (copy_btn_wrapper) {
-                    copy_btn_wrapper.classList.add("is-disabled");
-                    copy_btn_wrapper.setAttribute("title", reasonsTooltip);
-                }
-                if (copy_git_wrapper) {
-                    copy_git_wrapper.classList.add("is-disabled");
-                    copy_git_wrapper.setAttribute("title", reasonsTooltip);
-                }
+            // Disabled state
+            if (copy_button) {
+                copy_button.setAttribute("disabled", "disabled");
+                copy_button.classList.add("disabled");
+            }
+            if (copy_git_btn) {
+                copy_git_btn.setAttribute("disabled", "disabled");
+                copy_git_btn.classList.add("disabled");
+            }
 
+            const reasonsTooltip = `${t("feedback_cannot_create")}:\n` + reasons.map(r => `• ${r}`).join("\n");
+            if (copy_button) copy_button.setAttribute("title", reasonsTooltip);
+            if (copy_git_btn) copy_git_btn.setAttribute("title", reasonsTooltip);
+            if (copy_btn_wrapper) {
+                copy_btn_wrapper.classList.add("is-disabled");
+                copy_btn_wrapper.setAttribute("title", reasonsTooltip);
+            }
+            if (copy_git_wrapper) {
+                copy_git_wrapper.classList.add("is-disabled");
+                copy_git_wrapper.setAttribute("title", reasonsTooltip);
+            }
+
+            // Quiet neutral state when form is completely empty and untouched
+            if (isFormPristine() && !hasInteracted) {
                 if (commit_message_container) {
-                    commit_message_container.setAttribute("class", "alert alert-warning shadow-sm");
+                    commit_message_container.className = "diagnostics-strip is-empty";
                 }
                 if (commit_icon) {
-                    commit_icon.className = "bi bi-shield-exclamation fs-5 flex-shrink-0 text-warning";
+                    commit_icon.className = "bi bi-circle diagnostics-icon";
                 }
                 if (commit_message_warning) {
-                    const countHeader = reasons.length === 1 
-                        ? t("lint_reasons_single") 
-                        : t("lint_reasons_plural");
                     commit_message_warning.innerHTML = `
-                        <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i> ${escapeHtml(countHeader)}</div>
-                        <ul class="mb-0 ps-3">
-                            ${reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
-                        </ul>
+                        <div class="diagnostics-title">${escapeHtml(t("lint_empty_title"))}</div>
+                        <div class="diagnostics-desc">${escapeHtml(t("lint_empty_desc"))}</div>
                     `;
                 }
                 if (status_badge) {
-                    status_badge.className = "badge bg-warning text-dark";
-                    status_badge.innerHTML = `<i class="bi bi-exclamation-circle me-1"></i> ${escapeHtml(t("status_invalid"))}`;
+                    status_badge.className = "status-pill is-empty";
+                    status_badge.innerHTML = `<span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(t("status_waiting"))}</span>`;
                 }
+                return;
+            }
+
+            // Actionable warning state
+            if (commit_message_container) {
+                commit_message_container.className = "diagnostics-strip is-warning";
+            }
+            if (commit_icon) {
+                commit_icon.className = "bi bi-exclamation-circle diagnostics-icon";
+            }
+            if (commit_message_warning) {
+                const countHeader = reasons.length === 1
+                    ? t("lint_reasons_single")
+                    : t("lint_reasons_plural");
+                commit_message_warning.innerHTML = `
+                    <div class="diagnostics-title">${escapeHtml(countHeader)}</div>
+                    <ul>
+                        ${reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
+                    </ul>
+                `;
+            }
+            if (status_badge) {
+                status_badge.className = "status-pill is-invalid";
+                status_badge.innerHTML = `<span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(t("status_invalid"))}</span>`;
             }
         }
 
@@ -274,6 +499,57 @@ function main() {
     }
     const cl = new conventional_lint();
 
+    // Interactive Type Chip Selector -> syncs #commit_type
+    document.querySelectorAll('.type-chip[data-type]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            hasInteracted = true;
+            const select = document.getElementById('commit_type');
+            if (!select) return;
+            const val = chip.getAttribute('data-type');
+            select.value = select.value === val ? '' : val;
+            update_commit_message();
+        });
+    });
+
+    // Clickable Reference Ledger Rows -> select type and scroll back to editor
+    document.querySelectorAll('[data-select-type]').forEach((row) => {
+        row.addEventListener('click', () => {
+            hasInteracted = true;
+            const select = document.getElementById('commit_type');
+            if (!select) return;
+            select.value = row.getAttribute('data-select-type');
+            update_commit_message();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const subj = document.getElementById('commit_subject');
+            if (subj) {
+                setTimeout(() => subj.focus({ preventScroll: true }), 260);
+            }
+        });
+    });
+
+    // Quick footer checkboxes only mutate the textarea on checkbox toggle (never strip manually typed tokens!)
+    const footerTokens = {
+        footer_breaking_changes: "BREAKING CHANGE:",
+        footer_fixes: "Fixes: #",
+        footer_deprecated: "Deprecated:",
+        footer_closes: "Closes: #",
+        footer_reviewed: "Reviewed-by:"
+    };
+
+    Object.entries(footerTokens).forEach(([id, token]) => {
+        const cb = document.getElementById(id);
+        if (cb) {
+            cb.addEventListener("change", () => {
+                hasInteracted = true;
+                const footerTextarea = document.getElementById("commit_footer");
+                if (footerTextarea) {
+                    footer_toggle(cb.checked, token, footerTextarea.value);
+                }
+                update_commit_message();
+            });
+        }
+    });
+
     // Event listeners for inputs
     const inputElements = [
         "#commit_type",
@@ -281,37 +557,40 @@ function main() {
         "#commit_exclamation",
         "#commit_subject",
         "#commit_body",
-        "#commit_footer",
-        "#footer_breaking_changes",
-        "#footer_fixes",
-        "#footer_deprecated",
-        "#footer_closes",
-        "#footer_reviewed"
+        "#commit_footer"
     ];
 
     inputElements.forEach((selector) => {
         const el = document.querySelector(selector);
         if (el) {
-            el.addEventListener("input", update_commit_message);
-            el.addEventListener("change", update_commit_message);
+            el.addEventListener("input", () => {
+                hasInteracted = true;
+                update_commit_message();
+            });
+            el.addEventListener("change", () => {
+                hasInteracted = true;
+                update_commit_message();
+            });
         }
     });
 
     // Copy to clipboard listener
     const copyBtn = document.getElementById("copy_to_clipboard");
     if (copyBtn) {
-        copyBtn.addEventListener("click", function() {
+        copyBtn.addEventListener("click", function () {
             copyToClipboard("commit_message");
         });
     }
 
     const copyBtnWrapper = document.getElementById("copy_to_clipboard_wrapper");
     if (copyBtnWrapper) {
-        copyBtnWrapper.addEventListener("click", function(e) {
+        copyBtnWrapper.addEventListener("click", function (e) {
             const reasons = lwm.get_reasons();
             if (reasons.length > 0) {
+                hasInteracted = true;
                 e.preventDefault();
                 e.stopPropagation();
+                update_commit_message();
                 triggerIncompleteFeedback(reasons);
             }
         });
@@ -320,16 +599,16 @@ function main() {
     // Copy as Git Command listener
     const copyGitCmd = document.getElementById("copy_git_cmd");
     if (copyGitCmd) {
-        copyGitCmd.addEventListener("click", function() {
-            let commitEl = document.getElementById("commit_message");
-            let commitText = br2nl(commitEl ? commitEl.innerText : "");
-            let lines = commitText.split('\n').filter(line => line.trim() !== '');
+        copyGitCmd.addEventListener("click", function () {
+            const commitEl = document.getElementById("commit_message");
+            const commitText = br2nl(commitEl ? commitEl.innerText : "");
+            const lines = commitText.split('\n').filter(line => line.trim() !== '');
             let gitCmd = '';
 
             if (lines.length <= 1) {
                 gitCmd = `git commit -m "${(lines[0] || '').replace(/"/g, '\\"')}"`;
             } else {
-                let flags = lines.map(line => `-m "${line.replace(/"/g, '\\"')}"`).join(' ');
+                const flags = lines.map(line => `-m "${line.replace(/"/g, '\\"')}"`).join(' ');
                 gitCmd = `git commit ${flags}`;
             }
 
@@ -339,30 +618,19 @@ function main() {
 
     const copyGitWrapper = document.getElementById("copy_git_cmd_wrapper");
     if (copyGitWrapper) {
-        copyGitWrapper.addEventListener("click", function(e) {
+        copyGitWrapper.addEventListener("click", function (e) {
             const reasons = lwm.get_reasons();
             if (reasons.length > 0) {
+                hasInteracted = true;
                 e.preventDefault();
                 e.stopPropagation();
+                update_commit_message();
                 triggerIncompleteFeedback(reasons);
             }
         });
     }
 
-    const copyButtonsContainer = document.getElementById("copy_buttons_container");
-    if (copyButtonsContainer) {
-        copyButtonsContainer.addEventListener("click", function(e) {
-            // If clicked on container background while disabled
-            if (e.target === copyButtonsContainer) {
-                const reasons = lwm.get_reasons();
-                if (reasons.length > 0) {
-                    triggerIncompleteFeedback(reasons);
-                }
-            }
-        });
-    }
-
-    // Storage configuration for persisting the latest registered data
+    // Storage configuration
     const STORAGE_KEY = "commitlint_last_data";
     const STORAGE_KEY_FALLBACK = "commitlint_form_data";
     const HISTORY_KEY = "commitlint_history";
@@ -370,19 +638,12 @@ function main() {
 
     function saveFormData(compiledMessage = "") {
         try {
-            const elType = document.getElementById("commit_type");
-            const elScope = document.getElementById("commit_scope");
-            const elExcl = document.getElementById("commit_exclamation");
-            const elSubj = document.getElementById("commit_subject");
-            const elBody = document.getElementById("commit_body");
-            const elFoot = document.getElementById("commit_footer");
-
-            const type = elType ? elType.value : "";
-            const scope = elScope ? elScope.value : "";
-            const exclamation = elExcl ? elExcl.value : "";
-            const subject = elSubj ? elSubj.value : "";
-            const body = elBody ? elBody.value : "";
-            const footer = elFoot ? elFoot.value : "";
+            const type = document.getElementById("commit_type")?.value || "";
+            const scope = document.getElementById("commit_scope")?.value || "";
+            const exclamation = document.getElementById("commit_exclamation")?.value || "";
+            const subject = document.getElementById("commit_subject")?.value || "";
+            const body = document.getElementById("commit_body")?.value || "";
+            const footer = document.getElementById("commit_footer")?.value || "";
 
             const footers = {
                 footer_breaking_changes: Boolean(document.getElementById("footer_breaking_changes")?.checked),
@@ -405,7 +666,7 @@ function main() {
                     commit_subject: subject,
                     commit_body: body,
                     commit_footer: footer,
-                    footers: footers,
+                    footers,
                     message: compiledMessage || "",
                     timestamp: Date.now()
                 };
@@ -479,24 +740,17 @@ function main() {
         try {
             const commitEl = document.getElementById("commit_message");
             const commitMsg = commitEl ? br2nl(commitEl.innerText).trim() : "";
-            if (!commitMsg || commitMsg.startsWith("feat(auth): add google sso login") || commitMsg.startsWith("your commit message will appear here")) {
+            if (!commitMsg || commitEl?.classList.contains('is-placeholder')) {
                 return;
             }
 
-            const elType = document.getElementById("commit_type");
-            const elScope = document.getElementById("commit_scope");
-            const elExcl = document.getElementById("commit_exclamation");
-            const elSubj = document.getElementById("commit_subject");
-            const elBody = document.getElementById("commit_body");
-            const elFoot = document.getElementById("commit_footer");
-
             const entry = {
-                type: elType ? elType.value : "",
-                scope: elScope ? elScope.value : "",
-                exclamation: elExcl ? elExcl.value : "",
-                subject: elSubj ? elSubj.value : "",
-                body: elBody ? elBody.value : "",
-                footer: elFoot ? elFoot.value : "",
+                type: document.getElementById("commit_type")?.value || "",
+                scope: document.getElementById("commit_scope")?.value || "",
+                exclamation: document.getElementById("commit_exclamation")?.value || "",
+                subject: document.getElementById("commit_subject")?.value || "",
+                body: document.getElementById("commit_body")?.value || "",
+                footer: document.getElementById("commit_footer")?.value || "",
                 message: commitMsg,
                 timestamp: Date.now()
             };
@@ -548,19 +802,11 @@ function main() {
     // Clear form button listener
     const btnClear = document.getElementById("btn_clear_form");
     if (btnClear) {
-        btnClear.addEventListener("click", function() {
-            const elType = document.getElementById("commit_type");
-            const elScope = document.getElementById("commit_scope");
-            const elExcl = document.getElementById("commit_exclamation");
-            const elSubj = document.getElementById("commit_subject");
-            const elBody = document.getElementById("commit_body");
-            const elFoot = document.getElementById("commit_footer");
-            if (elType) elType.value = "";
-            if (elScope) elScope.value = "";
-            if (elExcl) elExcl.value = "";
-            if (elSubj) elSubj.value = "";
-            if (elBody) elBody.value = "";
-            if (elFoot) elFoot.value = "";
+        btnClear.addEventListener("click", function () {
+            ["commit_type", "commit_scope", "commit_exclamation", "commit_subject", "commit_body", "commit_footer"].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.value = "";
+            });
 
             ["footer_breaking_changes", "footer_fixes", "footer_deprecated", "footer_closes", "footer_reviewed"].forEach(id => {
                 const cb = document.getElementById(id);
@@ -575,46 +821,42 @@ function main() {
                 collapseBtn.setAttribute("aria-expanded", "false");
             }
 
+            hasInteracted = false;
             clearSavedFormData();
             update_commit_message();
         });
     }
 
-    // MutationObserver to trigger lint check whenever wip message changes
-    let wip_msg_observer = new MutationObserver(function(mutations) {
-        mutations.forEach(function(mutation) {
+    // MutationObserver for compatibility
+    const wip_msg_observer = new MutationObserver(function (mutations) {
+        mutations.forEach(function (mutation) {
             cl.conventional(mutation.target.innerHTML);
         });
     });
 
-    let observerConfig = {
-        attributes: true,
-        childList: true,
-        characterData: true
-    };
-    let targetNode = document.getElementById("wip_message_to_be_linted");
+    const targetNode = document.getElementById("wip_message_to_be_linted");
     if (targetNode) {
-        wip_msg_observer.observe(targetNode, observerConfig);
+        wip_msg_observer.observe(targetNode, { attributes: true, childList: true, characterData: true });
     }
 
     function update_commit_message() {
-        let commit_type = document.getElementById("commit_type") ? document.getElementById("commit_type").value : "";
-        let commit_exclamation = document.getElementById("commit_exclamation") ? document.getElementById("commit_exclamation").value : "";
-        let commit_scope = document.getElementById("commit_scope") ? document.getElementById("commit_scope").value.trim() : "";
-        let commit_subject = document.getElementById("commit_subject") ? document.getElementById("commit_subject").value : "";
-        let commit_body = document.getElementById("commit_body") ? document.getElementById("commit_body").value : "";
-        let commit_footer = document.getElementById("commit_footer") ? document.getElementById("commit_footer").value : "";
+        const commit_type = document.getElementById("commit_type")?.value || "";
+        const commit_exclamation = document.getElementById("commit_exclamation")?.value || "";
+        let commit_scope = (document.getElementById("commit_scope")?.value || "").trim();
+        let commit_subject = document.getElementById("commit_subject")?.value || "";
+        let commit_body = document.getElementById("commit_body")?.value || "";
+        let commit_footer = document.getElementById("commit_footer")?.value || "";
 
-        let footer_breaking_cb = document.getElementById("footer_breaking_changes");
-        if (commit_exclamation === "!") {
-            if (footer_breaking_cb) footer_breaking_cb.checked = true;
+        syncTypeChips(commit_type);
+
+        const footer_breaking_cb = document.getElementById("footer_breaking_changes");
+        if (commit_exclamation === "!" && footer_breaking_cb && !footer_breaking_cb.checked) {
+            footer_breaking_cb.checked = true;
+            const footerTextarea = document.getElementById("commit_footer");
+            if (footerTextarea) {
+                commit_footer = footer_toggle(true, footerTokens.footer_breaking_changes, commit_footer);
+            }
         }
-
-        let footer_breaking_changes = footer_breaking_cb ? footer_breaking_cb.checked : false;
-        let footer_fixes = document.getElementById("footer_fixes") ? document.getElementById("footer_fixes").checked : false;
-        let footer_deprecated = document.getElementById("footer_deprecated") ? document.getElementById("footer_deprecated").checked : false;
-        let footer_closes = document.getElementById("footer_closes") ? document.getElementById("footer_closes").checked : false;
-        let footer_reviewed = document.getElementById("footer_reviewed") ? document.getElementById("footer_reviewed").checked : false;
 
         lwm.clear_lint_message();
         cl.type_must(commit_type);
@@ -630,35 +872,25 @@ function main() {
         cl.subject_must(commit_subject);
         commit_subject = cl.period_never(commit_subject);
 
-        let msg_first_line_to_be_linted = commit_type +
-            commit_scope +
-            commit_exclamation +
-            ": " +
-            commit_subject;
-
+        const msg_first_line_to_be_linted = commit_type + commit_scope + commit_exclamation + ": " + commit_subject;
         cl.commit_msg_first_line_length(msg_first_line_to_be_linted);
 
-        // Update live first line counter badge
-        let firstLineCounter = document.getElementById("first_line_counter");
-        if (firstLineCounter) {
-            let lineLen = msg_first_line_to_be_linted.trim() === ":" ? 0 : msg_first_line_to_be_linted.length;
-            firstLineCounter.innerText = `${lineLen} / 50`;
-            if (lineLen === 0) {
-                firstLineCounter.className = "badge bg-secondary";
-            } else if (lineLen <= 50) {
-                firstLineCounter.className = "badge bg-success";
-            } else if (lineLen <= 72) {
-                firstLineCounter.className = "badge bg-warning text-dark";
-            } else {
-                firstLineCounter.className = "badge bg-danger";
-            }
-        }
+        const isEmptyHeader = msg_first_line_to_be_linted.trim() === ":";
+        const lineLen = isEmptyHeader ? 0 : msg_first_line_to_be_linted.length;
+        updateRuler(lineLen, isEmptyHeader);
 
-        let message_to_be_linted = "";
+        let message_to_be_linted = msg_first_line_to_be_linted;
         if (cl.backslash_never(msg_first_line_to_be_linted.indexOf("\\"))) {
             message_to_be_linted = cl.backslash_remove(msg_first_line_to_be_linted);
-        } else {
-            message_to_be_linted = msg_first_line_to_be_linted;
+        }
+
+        let displaySubject = commit_subject;
+        if (displaySubject.includes("\\")) {
+            displaySubject = cl.backslash_remove(displaySubject);
+        }
+        let displayScope = commit_scope;
+        if (displayScope.includes("\\")) {
+            displayScope = cl.backslash_remove(displayScope);
         }
 
         if (cl.backslash_never(commit_body.indexOf("\\"))) {
@@ -669,13 +901,11 @@ function main() {
         }
 
         if (commit_body !== "") {
-            let number_of_characters = 70;
-            const wrapped = wrapText(commit_body, number_of_characters);
+            const wrapped = wrapText(commit_body, 70);
             commit_body = addHangingIndent(wrapped);
             message_to_be_linted += "\n\n" + commit_body;
         }
 
-        // Handle footers with standard Conventional Commits tokens
         const footerTokens = {
             footer_breaking_changes: "BREAKING CHANGE:",
             footer_fixes: "Fixes: #",
@@ -684,51 +914,33 @@ function main() {
             footer_reviewed: "Reviewed-by:"
         };
 
-        let footer_breaking_changes_lbl = document.querySelector('label[for="footer_breaking_changes"]');
-        let footer_fixes_lbl = document.querySelector('label[for="footer_fixes"]');
-        let footer_deprecated_lbl = document.querySelector('label[for="footer_deprecated"]');
-        let footer_closes_lbl = document.querySelector('label[for="footer_closes"]');
-        let footer_reviewed_lbl = document.querySelector('label[for="footer_reviewed"]');
-
-        if (footer_breaking_changes_lbl) commit_footer = footer_toggle(footer_breaking_changes, footerTokens.footer_breaking_changes, commit_footer);
-        if (footer_fixes_lbl) commit_footer = footer_toggle(footer_fixes, footerTokens.footer_fixes, commit_footer);
-        if (footer_deprecated_lbl) commit_footer = footer_toggle(footer_deprecated, footerTokens.footer_deprecated, commit_footer);
-        if (footer_closes_lbl) commit_footer = footer_toggle(footer_closes, footerTokens.footer_closes, commit_footer);
-        if (footer_reviewed_lbl) commit_footer = footer_toggle(footer_reviewed, footerTokens.footer_reviewed, commit_footer);
-
         if (commit_footer !== "") {
-            let number_of_characters = 72;
-            commit_footer = wrapText(commit_footer, number_of_characters);
+            commit_footer = wrapText(commit_footer, 72);
             message_to_be_linted += "\n\n" + commit_footer;
         }
 
-        // Store message values in the DOM
-        let lint_this_message = document.getElementById('wip_message_to_be_linted');
+        const lint_this_message = document.getElementById('wip_message_to_be_linted');
         if (lint_this_message) {
             lint_this_message.innerText = message_to_be_linted;
         }
 
-        let approved_commit_message = document.getElementById('commit_message');
-        if (approved_commit_message) {
-            if (!commit_type && !commit_subject) {
-                approved_commit_message.innerText = "feat(auth): add google sso login\n\nImplement OAuth 2.0 authentication flow with Google identity provider.\n\nCloses: #42";
-                approved_commit_message.style.opacity = "0.5";
-            } else {
-                approved_commit_message.innerText = message_to_be_linted;
-                approved_commit_message.style.opacity = "1";
-            }
-        }
+        renderHighlightedCommit({
+            type: commit_type,
+            scopeRaw: displayScope,
+            exclamation: commit_exclamation,
+            subject: displaySubject,
+            body: commit_body,
+            footer: commit_footer,
+            isPlaceholder: !commit_type && !commit_subject && !commit_scope && !commit_body && !commit_footer
+        });
 
-        // Validate immediately to update status badges & buttons synchronously
         cl.conventional(message_to_be_linted);
 
         if (!isRestoring) {
             saveFormData(message_to_be_linted);
         }
+    }
 
-    } // end function update_commit_message
-
-    // Platform & Keyboard Shortcuts Configuration
     function updateShortcutBadges() {
         const copyBadge = document.getElementById("copy_shortcut_kbd");
         if (copyBadge) copyBadge.textContent = shortcutLabel;
@@ -747,13 +959,13 @@ function main() {
         if (!toastEl || typeof bootstrap === "undefined" || !bootstrap.Toast) return;
 
         if (toastBody) {
-            const iconClass = type === "success" ? "bi-check2-circle text-success" : "bi-exclamation-triangle-fill text-warning";
+            const iconClass = type === "success" ? "bi-check2-circle text-success" : "bi-exclamation-circle text-warning";
             toastBody.className = "toast-body d-flex align-items-start gap-2";
-            toastBody.innerHTML = `<i class="bi ${iconClass} fs-5 flex-shrink-0 mt-n1"></i> <div>${message}</div>`;
+            toastBody.innerHTML = `<i class="bi ${iconClass} flex-shrink-0"></i><div>${message}</div>`;
         }
 
-        const delay = type === "warning" ? 4000 : 2200;
-        const toastInstance = bootstrap.Toast.getOrCreateInstance(toastEl, { delay: delay });
+        const delay = type === "warning" ? 3800 : 2200;
+        const toastInstance = bootstrap.Toast.getOrCreateInstance(toastEl, { delay });
         toastInstance.show();
     }
 
@@ -763,14 +975,14 @@ function main() {
         }
 
         const warningBox = document.getElementById("commit_message_container");
-        const copyBtnWrapper = document.getElementById("copy_to_clipboard_wrapper") || document.getElementById("copy_to_clipboard");
+        const copyBtnWrapper = document.getElementById("copy_to_clipboard_wrapper");
 
         [copyBtnWrapper, warningBox].forEach(target => {
             if (target) {
                 target.classList.remove("shake-element");
-                void target.offsetWidth; // Force reflow
+                void target.offsetWidth;
                 target.classList.add("shake-element");
-                setTimeout(() => target.classList.remove("shake-element"), 400);
+                setTimeout(() => target.classList.remove("shake-element"), 360);
             }
         });
 
@@ -779,7 +991,7 @@ function main() {
             if (reasons.length === 1) {
                 toastMsg = `<strong>${escapeHtml(t("feedback_cannot_create"))}:</strong><br>${escapeHtml(reasons[0])}`;
             } else {
-                toastMsg = `<strong>${escapeHtml(t("feedback_cannot_create"))} (${reasons.length} ${escapeHtml(t("feedback_reasons"))}):</strong><br>${reasons.map(r => `• ${escapeHtml(r)}`).join('<br>')}`;
+                toastMsg = `<strong>${escapeHtml(t("feedback_cannot_create"))} (${reasons.length}):</strong><br>${reasons.map(r => `• ${escapeHtml(r)}`).join('<br>')}`;
             }
         } else {
             toastMsg = `<strong>${escapeHtml(t("feedback_cannot_create"))}:</strong> ${escapeHtml(t("feedback_fill_required"))}`;
@@ -799,11 +1011,11 @@ function main() {
         function showFeedback() {
             if (buttonEl) {
                 buttonEl.innerHTML = successHtml;
-                buttonEl.classList.add("btn-success");
+                buttonEl.classList.add("is-copied");
                 setTimeout(() => {
                     buttonEl.innerHTML = defaultHtml;
-                    buttonEl.classList.remove("btn-success");
-                }, 2000);
+                    buttonEl.classList.remove("is-copied");
+                }, 1900);
             }
             if (toastMsg) {
                 showToast(toastMsg, "success");
@@ -821,69 +1033,50 @@ function main() {
     }
 
     function copyToClipboard(div_id) {
-        let copyText = document.getElementById(div_id);
-        let copyBtn = document.getElementById("copy_to_clipboard");
-        let copyText_with_newlines = copyText ? br2nl(copyText.innerText) : "";
-        const defaultHtml = `<i class="bi bi-clipboard"></i> <span>${escapeHtml(t("btn_copy_msg"))}</span> <kbd class="badge bg-white text-dark bg-opacity-25 ms-1 small kbd-shortcut" id="copy_shortcut_kbd">${shortcutLabel}</kbd>`;
-        const successHtml = `<i class="bi bi-check2-circle"></i> <span>${escapeHtml(t("btn_copied"))}</span>`;
+        const copyText = document.getElementById(div_id);
+        const copyBtn = document.getElementById("copy_to_clipboard");
+        const copyText_with_newlines = copyText ? br2nl(copyText.innerText) : "";
+        const defaultHtml = `<i class="bi bi-clipboard" aria-hidden="true"></i><span data-i18n="btn_copy_msg">${escapeHtml(t("btn_copy_msg"))}</span><kbd class="kbd-key shortcut-primary" id="copy_shortcut_kbd">${shortcutLabel}</kbd>`;
+        const successHtml = `<i class="bi bi-check2" aria-hidden="true"></i><span>${escapeHtml(t("btn_copied"))}</span>`;
 
-        copyStringToClipboard(
-            copyText_with_newlines,
-            copyBtn,
-            defaultHtml,
-            successHtml,
-            t("toast_copied_msg")
-        );
+        copyStringToClipboard(copyText_with_newlines, copyBtn, defaultHtml, successHtml, t("toast_copied_msg"));
     }
 
     function copyGitCommand(gitCmd) {
-        let copyGitBtn = document.getElementById("copy_git_cmd");
-        const defaultGitHtml = `<i class="bi bi-terminal"></i> <span>${escapeHtml(t("btn_copy_git"))}</span> <kbd class="badge bg-white text-white bg-opacity-25 ms-1 small kbd-shortcut" id="git_shortcut_kbd">${gitShortcutLabel}</kbd>`;
-        const successGitHtml = `<i class="bi bi-check2-circle"></i> <span>${escapeHtml(t("btn_git_copied"))}</span>`;
+        const copyGitBtn = document.getElementById("copy_git_cmd");
+        const defaultGitHtml = `<i class="bi bi-terminal" aria-hidden="true"></i><span data-i18n="btn_copy_git">${escapeHtml(t("btn_copy_git"))}</span><kbd class="kbd-key shortcut-git" id="git_shortcut_kbd">${gitShortcutLabel}</kbd>`;
+        const successGitHtml = `<i class="bi bi-check2" aria-hidden="true"></i><span>${escapeHtml(t("btn_git_copied"))}</span>`;
 
-        copyStringToClipboard(
-            gitCmd,
-            copyGitBtn,
-            defaultGitHtml,
-            successGitHtml,
-            t("toast_copied_git")
-        );
+        copyStringToClipboard(gitCmd, copyGitBtn, defaultGitHtml, successGitHtml, t("toast_copied_git"));
     }
 
     function initKeyboardShortcuts() {
         updateShortcutBadges();
 
-        document.addEventListener("keydown", function(e) {
+        document.addEventListener("keydown", function (e) {
             const isCmdOrCtrl = e.metaKey || e.ctrlKey;
             const isEnter = e.key === "Enter" || e.keyCode === 13;
             const isAltC = e.altKey && (e.key === "c" || e.key === "C" || e.keyCode === 67);
 
             if (isCmdOrCtrl && isEnter) {
                 e.preventDefault();
-                if (e.shiftKey) {
-                    // Ctrl/Cmd + Shift + Enter -> Copy git command
-                    const copyGitBtn = document.getElementById("copy_git_cmd");
-                    if (copyGitBtn && !copyGitBtn.disabled && !copyGitBtn.hasAttribute("disabled")) {
-                        copyGitBtn.click();
-                    } else {
-                        triggerIncompleteFeedback();
-                    }
+                hasInteracted = true;
+                const targetId = e.shiftKey ? "copy_git_cmd" : "copy_to_clipboard";
+                const btn = document.getElementById(targetId);
+                if (btn && !btn.disabled && !btn.hasAttribute("disabled")) {
+                    btn.click();
                 } else {
-                    // Ctrl/Cmd + Enter -> Copy commit message
-                    const copyBtnEl = document.getElementById("copy_to_clipboard");
-                    if (copyBtnEl && !copyBtnEl.disabled && !copyBtnEl.hasAttribute("disabled")) {
-                        copyBtnEl.click();
-                    } else {
-                        triggerIncompleteFeedback();
-                    }
+                    update_commit_message();
+                    triggerIncompleteFeedback();
                 }
             } else if (isAltC && !e.ctrlKey && !e.metaKey) {
-                // Alt + C -> Copy commit message
                 e.preventDefault();
+                hasInteracted = true;
                 const copyBtnEl = document.getElementById("copy_to_clipboard");
                 if (copyBtnEl && !copyBtnEl.disabled && !copyBtnEl.hasAttribute("disabled")) {
                     copyBtnEl.click();
                 } else {
+                    update_commit_message();
                     triggerIncompleteFeedback();
                 }
             }
@@ -933,20 +1126,19 @@ function main() {
 
     function deleteValue(textAreaObj, textToFind) {
         if (!textAreaObj) return "";
-        let pattern = new RegExp(textToFind, "g");
+        const pattern = new RegExp(textToFind, "g");
         textAreaObj.value = textAreaObj.value.replace(pattern, "");
         return textAreaObj.value;
     }
 
     function footer_toggle(selected_bool, token, commit_footer) {
-        let footerTextarea = document.getElementById("commit_footer");
+        const footerTextarea = document.getElementById("commit_footer");
         if (!footerTextarea || !token) return commit_footer;
 
         if (selected_bool === true) {
-            let escapedToken = token.replace(/([.*+?^=!:${}()|\[\]\/\\])/g, "\\$1");
-            let pattern = new RegExp(escapedToken, "g");
-            let text = footerTextarea.value;
-            let is_text_in_footer = pattern.test(text);
+            const escapedToken = token.replace(/([.*+?^=!:${}()|\[\]\/\\])/g, "\\$1");
+            const pattern = new RegExp(escapedToken, "g");
+            const is_text_in_footer = pattern.test(footerTextarea.value);
             if (!is_text_in_footer) {
                 footerTextarea.value = token + (commit_footer ? " " + commit_footer : "");
                 commit_footer = footerTextarea.value;
@@ -960,18 +1152,14 @@ function main() {
     }
 
     function add_current_version_zip_file_link_to_button(semver) {
-        let version = "v" + semver;
-        let filename = "commitlint_d-oh-" + version + ".zip";
-        let link_to_zip_file = "https://commitlint.online/" + filename;
-        let zip_file_button = document.getElementById("zip_file_button");
+        const zip_file_button = document.getElementById("zip_file_button");
         if (zip_file_button) {
-            zip_file_button.setAttribute("href", link_to_zip_file);
+            zip_file_button.setAttribute("href", `https://commitlint.online/commitlint_d-oh-v${semver}.zip`);
         }
     }
 
     function addHangingIndent(text) {
-        const indentSize = 2;
-        const indent = ' '.repeat(indentSize);
+        const indent = '  ';
         const lines = text.split('\n');
         const result = [];
         let isIndented = false;
@@ -1000,12 +1188,11 @@ function main() {
         }
         onLanguageChange(() => {
             update_commit_message();
-            // Refresh theme toggle text to current language
             const activeTheme = document.documentElement.getAttribute("data-bs-theme") || "light";
             const themeText = document.getElementById("theme_toggle_text");
             const themeBtn = document.getElementById("theme_toggle_btn");
             if (themeText) {
-                themeText.innerText = activeTheme === "dark" ? t("theme_light") : t("theme_dark");
+                themeText.textContent = activeTheme === "dark" ? t("theme_light") : t("theme_dark");
             }
             if (themeBtn) {
                 themeBtn.setAttribute("title", activeTheme === "dark" ? t("theme_title_light") : t("theme_title_dark"));
@@ -1028,14 +1215,20 @@ function main() {
         function applyTheme(theme) {
             document.documentElement.setAttribute("data-bs-theme", theme);
             localStorage.setItem("commitlint_theme", theme);
+
+            const themeMeta = document.querySelector('meta[name="theme-color"]');
+            if (themeMeta) {
+                themeMeta.setAttribute("content", theme === "dark" ? "#121715" : "#F4F5F2");
+            }
+
             if (themeIcon) {
                 if (theme === "dark") {
-                    themeIcon.className = "bi bi-sun-fill text-warning";
-                    if (themeText) themeText.innerText = t("theme_light");
+                    themeIcon.className = "bi bi-sun";
+                    if (themeText) themeText.textContent = t("theme_light");
                     if (themeBtn) themeBtn.setAttribute("title", t("theme_title_light"));
                 } else {
-                    themeIcon.className = "bi bi-moon-stars-fill text-light";
-                    if (themeText) themeText.innerText = t("theme_dark");
+                    themeIcon.className = "bi bi-moon-stars";
+                    if (themeText) themeText.textContent = t("theme_dark");
                     if (themeBtn) themeBtn.setAttribute("title", t("theme_title_dark"));
                 }
             }
@@ -1063,15 +1256,15 @@ function main() {
     initLanguageToggle();
     initThemeToggle();
     initKeyboardShortcuts();
-
     add_current_version_zip_file_link_to_button(get_version());
 
-    // Restore last registered data from localStorage
+    // Restore last draft from localStorage
     isRestoring = true;
-    loadFormData();
+    const restored = loadFormData();
     isRestoring = false;
+    if (restored) {
+        hasInteracted = true;
+    }
 
-    // Trigger initial run to set placeholder state or validate restored data
     update_commit_message();
-
-} // end function main()
+}

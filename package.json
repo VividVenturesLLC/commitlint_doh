@@ -12,8 +12,8 @@
     "vite": "^8.3.0"
   },
   "dependencies": {
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.1"
   }
